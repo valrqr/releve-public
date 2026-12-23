@@ -200,7 +200,13 @@ en méthode POST, corps « Formulaire », un champ `entry.…` qui reçoit le te
    Les propositions respectent la saison et écartent les plats mangés depuis moins de 10 jours. Elles favorisent
    les plats souvent choisis et comptent au moins un plat avec des pommes de terre. Quand l'agenda ne montre
    aucun passage à midi, les plats rapides passent en priorité ;
-3. les plats « Dîner » de la banque ne sont pas proposés automatiquement : passez-les en « Les deux » pour qu'ils le soient ;
+3. Les colonnes « Goût … » de l'onglet *Recettes* (une par personne : J'adore, J'aime bien, Bof, Je n'aime pas)
+   pèsent dans le tirage : un plat adoré revient plus souvent, un plat peu aimé plus rarement. Il n'est écarté
+   que si tout le monde a répondu « Je n'aime pas » (une case vide compte comme neutre) ;
+   les plats « Dîner » de la banque ne sont pas proposés automatiquement : passez-les en « Les deux » pour qu'ils le soient ;
+3 bis. Les desserts (« Dessert » dans la colonne Repas) ont leur propre question : quatre idées par semaine, à cocher.
+   Chaque dessert choisi est prévu sur un des jours suivants (un tous les deux jours), ajouté aux courses et affiché
+   sur la page le jour venu (onglet *Desserts*) ;
 4. remet le formulaire à jour : une question par jour, « On verra le jour même », « Autre » pour une idée libre,
    et une case « La commande drive est passée » qui sort les repas choisis de la liste de courses ;
    Une idée dictée dans « Autre » est rapprochée de la banque (« saucisse purée » donne « Saucisses de Toulouse »,
@@ -211,7 +217,7 @@ en méthode POST, corps « Formulaire », un champ `entry.…` qui reçoit le te
 6. ajoute à la page le menu du jour avec les étapes, et des rappels : menu à choisir pour les trois jours qui viennent,
    courses du jour ou du lendemain pas commandées, aucune commande depuis 7 jours.
 
-Les onglets *Propositions*, *Menus*, *Formulaire*, *Réponses* et *Commandes* se créent au premier passage.
+Les onglets *Propositions*, *Menus*, *Desserts*, *Formulaire*, *Réponses* et *Commandes* se créent au premier passage.
 La banque fournie compte 30 classiques français. Ajoutez vos plats de famille, adaptez les quantités
 (colonne « Portions »), et décochez « Actif » pour retirer un plat sans l'effacer.
 La colonne « Textures possibles » sert à noter les plats qui se mixent, si la déglutition devient difficile.

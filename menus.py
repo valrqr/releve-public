@@ -41,7 +41,7 @@ VERSION = "v2"             # un plat par jour ; change si la logique des proposi
 SOIRS = {"restes": "Restes du midi", "leger": "Soir léger"}
 Q_COURSES = "Courses"
 OPT_COMMANDE = "La commande drive est passée"
-RAYONS = ["Fruits et légumes", "Boucherie et volaille", "Charcuterie et traiteur", "Crèmerie et fromage",
+RAYONS = ["Fruits et légumes", "Boucherie et volaille", "Poissonnerie", "Charcuterie et traiteur", "Crèmerie et fromage",
           "Boulangerie", "Épicerie", "Surgelés", "Entretien et hygiène"]
 ONGLETS = {
     "Propositions": ["Date", "Base", "Texte 1", "Codes 1", "Texte 2", "Codes 2", "Texte 3", "Codes 3"],
@@ -49,7 +49,10 @@ ONGLETS = {
     "Formulaire": ["Question", "Date", "Construit le"],
     "Réponses": ["Traité le", "Réponse"],
     "Commandes": ["Date", "Réponse"],
+    "Desserts": ["Date", "Dessert", "Code", "Choisi le", "Commandé le"],
 }
+Q_DESSERTS = "Desserts"
+NB_DESSERTS = 4             # desserts proposés chaque semaine
 
 
 # ---------------------------------------------------------------- petits outils
@@ -104,10 +107,29 @@ def assurer_onglets(sheets, sid):
                                               body={"values": [ONGLETS[n]]}).execute()
 
 
+GOUTS = {"j'adore": 3, "j'aime bien": 1.5, "bof": 0.5, "je n'aime pas": 0}
+
+
+def note_gouts(valeurs):
+    """Colonnes « Goût … » d'une recette -> poids moyen ; une case vide compte comme neutre (1).
+
+    0 seulement si tout le monde a répondu « Je n'aime pas » : un plat que l'un n'aime pas reste
+    possible, mais revient moins souvent.
+    """
+    if not valeurs:
+        return 1
+    notes = [GOUTS.get(str(v).strip().lower(), 1) for v in valeurs]
+    return 0 if not any(notes) else sum(notes) / len(notes)
+
+
 def charger_recettes(sheets, sid):
     rec = {}
-    for l in lire(sheets, sid, "'Recettes'!A2:M500", brut=True):
-        l = (list(l) + [""] * 13)[:13]
+    lignes = lire(sheets, sid, "'Recettes'!A1:Z500", brut=True)
+    entete = [str(c).strip().lower() for c in (lignes[0] if lignes else [])]
+    cols_gout = [i for i, c in enumerate(entete) if i >= 13 and c.startswith("goût")]
+    for brute in lignes[1:]:
+        gouts = [brute[i] if i < len(brute) else "" for i in cols_gout]
+        l = (list(brute) + [""] * 13)[:13]
         if not str(l[0]).strip() or not str(l[1]).strip():
             continue
         rec[str(l[0]).strip()] = {
@@ -115,7 +137,7 @@ def charger_recettes(sheets, sid):
             "repas": str(l[3]).strip(), "temps": nombre(l[4], 60), "portions": nombre(l[6], 2),
             "restes": str(l[7]).strip().lower() == "oui", "saison": l[8],
             "pdt": str(l[9]).strip().lower() == "oui", "etapes": str(l[11]).strip(),
-            "actif": l[12] is True or vrai(l[12])}
+            "actif": l[12] is True or vrai(l[12]), "gout": note_gouts(gouts)}
     ingr = {}
     for l in lire(sheets, sid, "'Ingrédients'!A2:E3000", brut=True):
         l = (list(l) + [""] * 5)[:5]
@@ -138,13 +160,29 @@ def charger_etat(sheets, sid):
             menus[jfr(l[0])] = l
         except ValueError:
             continue
-    props = {}
-    for l in lire(sheets, sid, "'Propositions'!A2:H2000"):
-        l = (list(l) + [""] * 8)[:8]
+    props, props_d = {}, {}
+    for l in lire(sheets, sid, "'Propositions'!A2:J2000"):
+        l = (list(l) + [""] * 10)[:10]
+        if str(l[0]).startswith("Desserts "):
+            try:
+                props_d[jfr(l[0][9:])] = {"base": l[1], "options": [(l[i], l[i + 1]) for i in (2, 4, 6, 8) if l[i]]}
+            except ValueError:
+                pass
+            continue
         try:
             props[jfr(l[0])] = {"base": l[1], "options": [(l[i], l[i + 1]) for i in (2, 4, 6) if l[i]]}
         except ValueError:
             continue
+    desserts = {}
+    try:
+        for l in lire(sheets, sid, "'Desserts'!A2:E2000"):
+            l = (list(l) + [""] * 5)[:5]
+            try:
+                desserts[jfr(l[0])] = l
+            except ValueError:
+                continue
+    except Exception:
+        pass
     questions = {l[0]: l[1] for l in lire(sheets, sid, "'Formulaire'!A2:B5000") if len(l) > 1}
     traitees = {l[1] for l in lire(sheets, sid, "'Réponses'!A2:B20000") if len(l) > 1}
     commandes = []
@@ -153,7 +191,7 @@ def charger_etat(sheets, sid):
             commandes.append(jfr(l[0]))
         except (ValueError, IndexError):
             continue
-    return menus, props, questions, traitees, commandes
+    return menus, props, questions, traitees, commandes, props_d, desserts
 
 
 # ---------------------------------------------------------------- textes des propositions
@@ -192,14 +230,14 @@ def proposer(d, base, rec, exclus, deja_proposes, faveurs, cuisine):
     actifs = [r for r in rec.values() if r["actif"] and saison_ok(r["saison"], d)]
 
     def candidats(repas, moment):
-        c = [r for r in actifs if r["repas"] in repas]
+        c = [r for r in actifs if r["repas"] in repas and r["gout"] > 0]
         frais = [r for r in c if r["id"] not in exclus]
         return frais if len(frais) >= NB_PROPOSITIONS else c
 
     def poids(liste, moment):
         # plats souvent choisis favorisés, plats déjà proposés un autre jour freinés,
         # plats rapides (ou faits pour durer) mis en avant quand personne n'est là pour cuisiner
-        return [(1 + 0.3 * min(faveurs.get(r["id"], 0), 5)) * (0.25 if r["id"] in deja_proposes else 1)
+        return [r["gout"] * (1 + 0.3 * min(faveurs.get(r["id"], 0), 5)) * (0.25 if r["id"] in deja_proposes else 1)
                 * (4 if not cuisine[moment] and r["temps"] <= RAPIDE else 1) for r in liste]
 
     midis_c = candidats(("Déjeuner", "Les deux"), "midi")
@@ -210,6 +248,17 @@ def proposer(d, base, rec, exclus, deja_proposes, faveurs, cuisine):
             choix[-1] = rng.choice(pdt)
     out = [f"{r['id']}/{'restes' if r['restes'] else 'leger'}" for r in choix]
     return list(dict.fromkeys(out))
+
+
+def proposer_desserts(lundi, rec, exclus, faveurs):
+    """NB_DESSERTS desserts pour la semaine qui commence le lundi donné."""
+    rng = random.Random(f"desserts|{lundi.isoformat()}|{VERSION}")
+    c = [r for r in rec.values() if r["actif"] and r["repas"] == "Dessert" and r["gout"] > 0
+         and saison_ok(r["saison"], lundi + timedelta(days=3))]
+    frais = [r for r in c if r["id"] not in exclus]
+    c = frais if len(frais) >= NB_DESSERTS else c
+    choix = tirage(rng, c, [r["gout"] * (1 + 0.3 * min(faveurs.get(r["id"], 0), 5)) for r in c], NB_DESSERTS)
+    return [(r["plat"], r["id"]) for r in choix]
 
 
 def base_du_jour(d, menus, rec):
@@ -258,7 +307,7 @@ def proche(a, b):
     return a == b or (len(a) > 3 and len(b) > 3 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.8)
 
 
-def chercher_recette(texte, rec, ingr, d):
+def chercher_recette(texte, rec, ingr, d, desserts=False):
     """(recette reconnue ou None, recette la plus proche ou None) pour une idée libre.
 
     Un mot trouvé dans le nom du plat vaut 3, dans l'accompagnement 1,5, dans les ingrédients 1.
@@ -270,6 +319,8 @@ def chercher_recette(texte, rec, ingr, d):
         return None, None
     notes = []
     for r in rec.values():
+        if (r["repas"] == "Dessert") != desserts:
+            continue
         champs = [(mots(r["plat"]), 3), (mots(r["accomp"]), 1.5),
                   ([m for nom, *_ in ingr.get(r["id"], []) for m in mots(nom)], 1)]
         pts = [max((p for ms, p in champs if any(proche(w, m) for m in ms)), default=0) for w in q]
@@ -312,7 +363,19 @@ def lire_reponses(forms, form_id):
             return sorted(out, key=lambda x: x.get("lastSubmittedTime", ""))
 
 
-def traiter_reponses(reponses, questions, traitees, menus, props, rec, ingr=None, idees=None):
+def planifier_dessert(desserts, d0, libelle_, code, quand):
+    """Range un dessert au premier jour libre à partir de d0, deux jours après le précédent."""
+    a_venir = [d for d in desserts if d >= d0]
+    if any(desserts[d][2] == code and (code or desserts[d][1] == libelle_) for d in a_venir):
+        return                                   # déjà prévu (formulaire renvoyé)
+    d = max([d0] + [x + timedelta(days=2) for x in a_venir])
+    while d in desserts:
+        d += timedelta(days=1)
+    desserts[d] = [sfr(d), libelle_, code, quand.strftime("%d/%m/%Y %H:%M"), ""]
+
+
+def traiter_reponses(reponses, questions, traitees, menus, props, rec, ingr=None, idees=None,
+                     props_d=None, desserts=None):
     """Met à jour menus (dict date -> ligne) ; renvoie (ids traités, dates de commande)."""
     nouveaux, commandes = [], []
     for r in reponses:
@@ -325,6 +388,21 @@ def traiter_reponses(reponses, questions, traitees, menus, props, rec, ingr=None
             cible = questions.get(qid)
             if cible == "courses":
                 commande = commande or OPT_COMMANDE in valeurs
+                continue
+            if cible == "desserts":
+                if desserts is None:
+                    continue
+                connus = {t: c for p in (props_d or {}).values() for t, c in p["options"]}
+                for val in valeurs:
+                    if not val:
+                        continue
+                    code = connus.get(val)
+                    if not code:
+                        code, voisin = chercher_recette(val, rec, ingr or {}, quand.date(), desserts=True)
+                        if not code and idees is not None:
+                            idees.append(("Dessert", val, rec[voisin]["plat"] if voisin else ""))
+                    nom = rec[code]["plat"] if code else val[0].upper() + val[1:]
+                    planifier_dessert(desserts, quand.date() + timedelta(days=1), nom, code or "", quand)
                 continue
             if not cible or not valeurs or not valeurs[0]:
                 continue
@@ -352,6 +430,9 @@ def traiter_reponses(reponses, questions, traitees, menus, props, rec, ingr=None
             for d, l in menus.items():
                 if d >= quand.date() and not l[6]:
                     l[6] = sfr(quand.date())
+            for d, l in (desserts or {}).items():
+                if d >= quand.date() and not l[4]:
+                    l[4] = sfr(quand.date())
             commandes.append([sfr(quand.date()), r["responseId"]])
         nouveaux.append([datetime.now(TZ).strftime("%d/%m/%Y %H:%M"), r["responseId"]])
     return nouveaux, commandes
@@ -369,12 +450,19 @@ def description_jour(d, menus, cuisine):
     return txt
 
 
-def items_voulus(jours, props, menus, pres, rec):
+def items_voulus(jours, props, menus, pres, rec, props_semaine=None, desserts=None):
     items = []
     for d in jours:
         items.append({"title": titre_jour(d), "description": description_jour(d, menus, pres.get(d, {})),
                       "options": [t for t, _ in props[d]["options"]] + [OPT_ON_VERRA], "other": True,
                       "type": "RADIO", "date": sfr(d)})
+    if props_semaine and props_semaine["options"]:
+        prevus = [f"{l[1]} ({JOURS[d.weekday()]} {d.day})" for d, l in sorted((desserts or {}).items()) if d >= jours[0]]
+        items.append({"title": Q_DESSERTS, "description": "Cochez un ou plusieurs desserts : ils sont ajoutés aux "
+                      "courses et prévus sur les prochains jours." + (" ✓ Déjà prévus : " + ", ".join(prevus) + "."
+                                                                     if prevus else ""),
+                      "options": [t for t, _ in props_semaine["options"]], "other": True,
+                      "type": "CHECKBOX", "date": "desserts"})
     items.append({"title": Q_COURSES, "description": "À cocher une fois la commande drive passée : "
                                                     "les repas choisis sortent alors de la liste de courses.",
                   "options": [OPT_COMMANDE], "other": False, "type": "CHECKBOX", "date": "courses"})
@@ -449,19 +537,23 @@ def ligne_ingredient(nom, q, u):
     return f"{nom} : {joli(q)} {u}{'s' if q > 1 and not u.endswith('s') else ''}"
 
 
-def liste_courses(menus, rec, ingr, basiques, j, maintenant):
+def liste_courses(menus, rec, ingr, basiques, j, maintenant, desserts=None):
     attente = sorted((d, l) for d, l in menus.items() if d >= j and not l[6] and l[1] != OPT_ON_VERRA
                      and (l[3] in rec or not l[3]))
+    attente_d = sorted((d, l) for d, l in (desserts or {}).items() if d >= j and not l[4])
     b = [("TITLE", "Liste de courses"), ("SUB", f"Mise à jour le {maintenant:%d/%m à %Hh%M}")]
-    if attente:
+    if attente or attente_d:
         b.append(("HEADING_2", "Pour ces repas"))
         for d, l in attente:
             b.append(("PASSAGE", f"{JOURS[d.weekday()].capitalize()} {d.day} · {l[1]}"
                                  + (f" ({l[2].lower()})" if l[2] else "")
                                  + ("" if l[3] in rec else " : hors banque, ingrédients à ajouter à la main")))
+        for d, l in attente_d:
+            b.append(("PASSAGE", f"Dessert · {l[1]} ({JOURS[d.weekday()]} {d.day})"
+                                 + ("" if l[2] in rec else " : hors banque, ingrédients à ajouter à la main")))
         total = {}
-        for _, l in attente:
-            for code in (l[3], l[4]):
+        for codes in [(l[3], l[4]) for _, l in attente] + [(l[2],) for _, l in attente_d]:
+            for code in codes:
                 for nom, q, u, rayon in ingr.get(code, []):
                     q, u = quantite(q, u)
                     k = (cle(nom), u)
@@ -492,7 +584,7 @@ def liste_courses(menus, rec, ingr, basiques, j, maintenant):
 
 
 # ---------------------------------------------------------------- page « Aujourd'hui »
-def blocs_page(menus, rec, commandes, j):
+def blocs_page(menus, rec, commandes, j, desserts=None):
     """(bandeaux, section) pour la page Aujourd'hui."""
     bandeaux = []
     a_choisir = [d for d in (j + timedelta(days=i) for i in range(3)) if d not in menus]
@@ -510,9 +602,10 @@ def blocs_page(menus, rec, commandes, j):
         bandeaux.append(("BANNER", f"🛒 Pas de commande drive depuis {(j - derniere).days} jours."))
     section = [("HEADING_2", "Au menu")]
     m = menus.get(j)
+    dessert = (desserts or {}).get(j)
     if not m:
         section.append(("NORMAL", "Pas encore choisi."))
-        return bandeaux, section
+        m = ["", "", "", "", ""]
     for moment, plat, code in (("Midi", m[1], m[3]), ("Soir", m[2], m[4])):
         if code in SOIRS:
             plat = plat.lower() if code == "restes" else "repas léger"
@@ -527,6 +620,11 @@ def blocs_page(menus, rec, commandes, j):
             section.append(("NORMAL", "Réchauffer ce qui reste du midi."))
         elif code == "leger":
             section.append(("NORMAL", "Quelque chose de simple : soupe, jambon, fromage, yaourt…"))
+    if dessert:
+        r = rec.get(dessert[2])
+        section.append(("PASSAGE", f"Dessert : {dessert[1]}"))
+        if r and r["etapes"]:
+            section.append(("NORMAL", r["etapes"]))
     return bandeaux, section
 
 
@@ -538,16 +636,16 @@ def executer(sheets, cal, docs, forms, j, maintenant, ecrire_doc, dry=False):
         assurer_onglets(sheets, sid)
     rec, ingr, basiques = charger_recettes(sheets, sid)
     try:
-        menus, props, questions, traitees, commandes = charger_etat(sheets, sid)
+        menus, props, questions, traitees, commandes, props_d, desserts = charger_etat(sheets, sid)
     except Exception:          # onglets pas encore créés (dry-run sur une Sheet neuve)
-        menus, props, questions, traitees, commandes = {}, {}, {}, set(), []
+        menus, props, questions, traitees, commandes, props_d, desserts = {}, {}, {}, set(), [], {}, {}
 
     # 1. réponses
     nouveaux, cmd = [], []
     if form_id:
         idees = []
         nouveaux, cmd = traiter_reponses(lire_reponses(forms, form_id), questions, traitees, menus, props, rec,
-                                         ingr, idees)
+                                         ingr, idees, props_d, desserts)
         if idees and not dry:
             try:
                 signaler_idees(idees)
@@ -573,14 +671,25 @@ def executer(sheets, cal, docs, forms, j, maintenant, ecrire_doc, dry=False):
         deja = {c for dd in jours if dd != d and dd in props for _, cs in props[dd]["options"] for c in cs.split("/")}
         codes = proposer(d, base, rec, recents, deja, faveurs, pres[d])
         props[d] = {"base": base, "options": [(libelle(c, rec), c) for c in codes]}
+    lundi = j - timedelta(days=j.weekday())
+    if lundi not in props_d or props_d[lundi]["base"] != VERSION:
+        manges = {l[2] for d, l in desserts.items() if d >= j - timedelta(days=14)}
+        fav_d = {}
+        for l in desserts.values():
+            fav_d[l[2]] = fav_d.get(l[2], 0) + 1
+        props_d[lundi] = {"base": VERSION, "options": proposer_desserts(lundi, rec, manges, fav_d)}
 
     # 3. écriture de l'état
     if not dry:
         garder = j - timedelta(days=60)
         lignes_p = [[sfr(d), p["base"]] + [x for o in p["options"] for x in o]
                     for d, p in sorted(props.items()) if d >= garder]
+        lignes_p += [["Desserts " + sfr(d), p["base"]] + [x for o in p["options"] for x in o]
+                     for d, p in sorted(props_d.items()) if d >= garder]
         lignes_m = [l for d, l in sorted(menus.items())]
-        for onglet, lignes, larg in (("Propositions", lignes_p, "H"), ("Menus", lignes_m, "G")):
+        lignes_d = [l for d, l in sorted(desserts.items())]
+        for onglet, lignes, larg in (("Propositions", lignes_p, "J"), ("Menus", lignes_m, "G"),
+                                     ("Desserts", lignes_d, "E")):
             sheets.spreadsheets().values().clear(spreadsheetId=sid, range=f"'{onglet}'!A2:{larg}5000").execute()
             if lignes:
                 sheets.spreadsheets().values().update(spreadsheetId=sid, range=f"'{onglet}'!A2",
@@ -597,7 +706,7 @@ def executer(sheets, cal, docs, forms, j, maintenant, ecrire_doc, dry=False):
             "et changer d'avis en renvoyant le formulaire. Une autre envie ? Cochez « Autre » et dictez-la "
             "(par exemple « hachis parmentier » ou « saucisses purée ») : Relève cherche la recette correspondante."
             + (f"\n\nListe de courses : {lien_courses}" if lien_courses else ""))
-    voulus = items_voulus(jours, props, menus, pres, rec)
+    voulus = items_voulus(jours, props, menus, pres, rec, props_d.get(lundi), desserts)
     if dry:
         for it in voulus:
             print(f"\n[{it['title']}] {it['description']}")
@@ -611,7 +720,7 @@ def executer(sheets, cal, docs, forms, j, maintenant, ecrire_doc, dry=False):
                 body={"values": [[q, d, maintenant.strftime("%d/%m/%Y %H:%M")] for q, d in nouvelles_q]}).execute()
 
     # 5. liste de courses
-    courses = liste_courses(menus, rec, ingr, basiques, j, maintenant)
+    courses = liste_courses(menus, rec, ingr, basiques, j, maintenant, desserts)
     if dry:
         print()
         for s, t in courses:
@@ -619,7 +728,7 @@ def executer(sheets, cal, docs, forms, j, maintenant, ecrire_doc, dry=False):
     elif doc_id:
         ecrire_doc(docs, doc_id, courses)
 
-    return blocs_page(menus, rec, commandes, j)
+    return blocs_page(menus, rec, commandes, j, desserts)
 
 
 if __name__ == "__main__":
