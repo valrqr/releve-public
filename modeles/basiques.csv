@@ -1,0 +1,22 @@
+Article,Rayon,Type,Note
+Lait,Crèmerie et fromage,Chaque commande,
+Beurre,Crèmerie et fromage,Chaque commande,
+Yaourts,Crèmerie et fromage,Chaque commande,
+Fromages,Crèmerie et fromage,Chaque commande,
+Œufs (boîte de 6),Crèmerie et fromage,Chaque commande,
+Fruits de saison,Fruits et légumes,Chaque commande,
+Café,Épicerie,À vérifier,
+Sucre,Épicerie,À vérifier,
+Huile,Épicerie,À vérifier,
+Sel et poivre,Épicerie,À vérifier,
+Farine,Épicerie,À vérifier,
+Confiture,Épicerie,À vérifier,Petit-déjeuner
+Papier toilette,Entretien et hygiène,À vérifier,
+Essuie-tout,Entretien et hygiène,À vérifier,
+Liquide vaisselle,Entretien et hygiène,À vérifier,
+Sacs poubelle,Entretien et hygiène,À vérifier,
+Pâtes,Épicerie,Joker,Repas de placard
+Sauce tomate,Épicerie,Joker,Repas de placard
+Soupe en brique,Épicerie,Joker,Repas de placard
+Raviolis en conserve,Épicerie,Joker,Repas de placard
+Plat cuisiné surgelé,Surgelés,Joker,Repas de secours

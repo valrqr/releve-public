@@ -1,0 +1,125 @@
+Recette,Ingrédient,Quantité,Unité,Rayon
+R01,Viande hachée de bœuf,500,g,Boucherie et volaille
+R01,Pommes de terre,1,kg,Fruits et légumes
+R01,Oignon,1,pièce,Fruits et légumes
+R01,Lait,200,ml,Crèmerie et fromage
+R01,Gruyère râpé,80,g,Crèmerie et fromage
+R01,Salade verte,1,pièce,Fruits et légumes
+R02,Rôti de porc,1,kg,Boucherie et volaille
+R02,Pommes de terre,1.2,kg,Fruits et légumes
+R02,Ail,1,tête,Fruits et légumes
+R03,Poulet fermier,1,pièce,Boucherie et volaille
+R03,Pommes de terre grenaille,1,kg,Fruits et légumes
+R04,Veau à blanquette,1,kg,Boucherie et volaille
+R04,Oignon,1,pièce,Fruits et légumes
+R04,Champignons de Paris,250,g,Fruits et légumes
+R04,Crème fraîche,200,ml,Crèmerie et fromage
+R04,Œufs,1,pièce,Crèmerie et fromage
+R04,Riz,250,g,Épicerie
+R05,Bœuf à bourguignon,1,kg,Boucherie et volaille
+R05,Lardons,150,g,Charcuterie et traiteur
+R05,Oignons,2,pièce,Fruits et légumes
+R05,Vin rouge,75,cl,Épicerie
+R05,Champignons de Paris,250,g,Fruits et légumes
+R05,Pommes de terre,1,kg,Fruits et légumes
+R06,Pommes de terre,800,g,Fruits et légumes
+R06,Crème fraîche,200,ml,Crèmerie et fromage
+R06,Lait,300,ml,Crèmerie et fromage
+R06,Ail,1,tête,Fruits et légumes
+R06,Jambon blanc,4,tranche,Charcuterie et traiteur
+R07,Steaks hachés,2,pièce,Boucherie et volaille
+R07,Frites au four,500,g,Surgelés
+R08,Escalopes de dinde,2,pièce,Boucherie et volaille
+R08,Champignons de Paris,250,g,Fruits et légumes
+R08,Crème fraîche,200,ml,Crèmerie et fromage
+R08,Riz,150,g,Épicerie
+R09,Saucisses de Toulouse,4,pièce,Boucherie et volaille
+R09,Pommes de terre,800,g,Fruits et légumes
+R09,Lait,200,ml,Crèmerie et fromage
+R10,Petit salé,800,g,Charcuterie et traiteur
+R10,Lentilles vertes,300,g,Épicerie
+R10,Oignon,1,pièce,Fruits et légumes
+R11,Pommes de terre,800,g,Fruits et légumes
+R11,Lardons,200,g,Charcuterie et traiteur
+R11,Reblochon,1,pièce,Crèmerie et fromage
+R11,Oignon,1,pièce,Fruits et légumes
+R11,Crème fraîche,100,ml,Crèmerie et fromage
+R11,Salade verte,1,pièce,Fruits et légumes
+R12,Feuilles de lasagnes,250,g,Épicerie
+R12,Viande hachée de bœuf,500,g,Boucherie et volaille
+R12,Coulis de tomate,500,g,Épicerie
+R12,Oignon,1,pièce,Fruits et légumes
+R12,Béchamel,500,ml,Crèmerie et fromage
+R12,Gruyère râpé,100,g,Crèmerie et fromage
+R12,Salade verte,1,pièce,Fruits et légumes
+R13,Côtes de porc,2,pièce,Boucherie et volaille
+R13,Haricots verts,400,g,Surgelés
+R13,Pommes de terre,600,g,Fruits et légumes
+R14,Cuisses de poulet,4,pièce,Boucherie et volaille
+R14,Poivrons,3,pièce,Fruits et légumes
+R14,Oignon,1,pièce,Fruits et légumes
+R14,Tomates concassées,400,g,Épicerie
+R14,Riz,250,g,Épicerie
+R15,Pâte brisée,1,pièce,Crèmerie et fromage
+R15,Lardons,200,g,Charcuterie et traiteur
+R15,Œufs,3,pièce,Crèmerie et fromage
+R15,Crème fraîche,200,ml,Crèmerie et fromage
+R15,Lait,100,ml,Crèmerie et fromage
+R15,Salade verte,1,pièce,Fruits et légumes
+R16,Rôti de bœuf,500,g,Boucherie et volaille
+R16,Pommes de terre,800,g,Fruits et légumes
+R17,Choucroute cuisinée,1,kg,Charcuterie et traiteur
+R17,Saucisses de Strasbourg,4,pièce,Charcuterie et traiteur
+R17,Saucisses de Montbéliard,2,pièce,Charcuterie et traiteur
+R17,Poitrine fumée,300,g,Charcuterie et traiteur
+R17,Pommes de terre,800,g,Fruits et légumes
+R18,Coquillettes,250,g,Épicerie
+R18,Jambon blanc,4,tranche,Charcuterie et traiteur
+R18,Crème fraîche,100,ml,Crèmerie et fromage
+R18,Gruyère râpé,80,g,Crèmerie et fromage
+R19,Endives,4,pièce,Fruits et légumes
+R19,Jambon blanc,4,tranche,Charcuterie et traiteur
+R19,Béchamel,300,ml,Crèmerie et fromage
+R19,Gruyère râpé,80,g,Crèmerie et fromage
+R20,Fromage à raclette,400,g,Crèmerie et fromage
+R20,Pommes de terre,800,g,Fruits et légumes
+R20,Assortiment de charcuterie,250,g,Charcuterie et traiteur
+R21,Filet mignon de porc,1,pièce,Boucherie et volaille
+R21,Crème fraîche,200,ml,Crèmerie et fromage
+R21,Moutarde,1,pot,Épicerie
+R21,Pommes de terre,600,g,Fruits et légumes
+R22,Poireaux,3,pièce,Fruits et légumes
+R22,Pommes de terre,500,g,Fruits et légumes
+R22,Crème fraîche,100,ml,Crèmerie et fromage
+R22,Fromage (au choix),200,g,Crèmerie et fromage
+R23,Œufs,5,pièce,Crèmerie et fromage
+R23,Champignons de Paris,250,g,Fruits et légumes
+R23,Salade verte,1,pièce,Fruits et légumes
+R24,Pain de mie,8,tranche,Boulangerie
+R24,Jambon blanc,4,tranche,Charcuterie et traiteur
+R24,Gruyère râpé,100,g,Crèmerie et fromage
+R24,Salade verte,1,pièce,Fruits et légumes
+R25,Pommes de terre,800,g,Fruits et légumes
+R25,Lait,200,ml,Crèmerie et fromage
+R25,Jambon blanc,4,tranche,Charcuterie et traiteur
+R26,Oignons,4,pièce,Fruits et légumes
+R26,Bouillon de bœuf,1,cube,Épicerie
+R26,Gruyère râpé,80,g,Crèmerie et fromage
+R26,Baguette,1,pièce,Boulangerie
+R27,Œufs,4,pièce,Crèmerie et fromage
+R27,Crème fraîche,100,ml,Crèmerie et fromage
+R27,Baguette,1,pièce,Boulangerie
+R28,Spaghetti,250,g,Épicerie
+R28,Lardons,200,g,Charcuterie et traiteur
+R28,Crème fraîche,200,ml,Crèmerie et fromage
+R28,Œufs,2,pièce,Crèmerie et fromage
+R28,Salade verte,1,pièce,Fruits et légumes
+R29,Potiron,1,kg,Fruits et légumes
+R29,Pommes de terre,1,pièce,Fruits et légumes
+R29,Oignon,1,pièce,Fruits et légumes
+R29,Crème fraîche,100,ml,Crèmerie et fromage
+R29,Croûtons,1,sachet,Épicerie
+R30,Crêpes,6,pièce,Crèmerie et fromage
+R30,Jambon blanc,4,tranche,Charcuterie et traiteur
+R30,Gruyère râpé,100,g,Crèmerie et fromage
+R30,Salade verte,1,pièce,Fruits et légumes

@@ -1,0 +1,33 @@
+name: Alertes pharmacie
+
+on:
+  schedule:
+    - cron: "7 7 * * *"    # chaque jour vers 8h07 (heure de Paris en hiver)
+  workflow_dispatch:
+    inputs:
+      recap:
+        description: "Envoyer aussi le récapitulatif"
+        type: boolean
+        default: false
+
+jobs:
+  alertes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - name: Alertes
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
+          PHARMA_SHEET_ID: ${{ secrets.PHARMA_SHEET_ID }}
+          PHARMA_FORM_ID: ${{ secrets.PHARMA_FORM_ID }}
+          PHARMA_TO: ${{ secrets.PHARMA_TO }}
+          NOTIFY_TO: ${{ secrets.NOTIFY_TO }}
+        run: python pharmacie_alertes.py ${{ inputs.recap && '--recap' || '' }}

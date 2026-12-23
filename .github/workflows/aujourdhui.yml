@@ -1,0 +1,41 @@
+name: Page Aujourd'hui
+
+on:
+  schedule:
+    - cron: "37 5-20 * * *"   # toutes les heures de 6h37 à 21h37 (heure de Paris en hiver)
+  workflow_dispatch:
+
+concurrency:
+  group: aujourdhui
+  cancel-in-progress: true
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - name: Mise à jour de la page
+        env:
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
+          CALENDAR_ID: ${{ secrets.CALENDAR_ID }}
+          PHARMA_SHEET_ID: ${{ secrets.PHARMA_SHEET_ID }}
+          TACHES_SHEET_ID: ${{ secrets.TACHES_SHEET_ID }}
+          RDV_SHEET_ID: ${{ secrets.RDV_SHEET_ID }}
+          AUJOURDHUI_DOC_ID: ${{ secrets.AUJOURDHUI_DOC_ID }}
+          DEMANDES_FORM_ID: ${{ secrets.DEMANDES_FORM_ID }}
+          DEMANDES_SHEET_ID: ${{ secrets.DEMANDES_SHEET_ID }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          NOTIFY_TO: ${{ secrets.NOTIFY_TO }}
+          RECETTES_SHEET_ID: ${{ secrets.RECETTES_SHEET_ID }}
+          MENUS_FORM_ID: ${{ secrets.MENUS_FORM_ID }}
+          COURSES_DOC_ID: ${{ secrets.COURSES_DOC_ID }}
+          METEO_LAT: ${{ vars.METEO_LAT }}
+          METEO_LON: ${{ vars.METEO_LON }}
+        run: python aujourdhui.py

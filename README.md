@@ -1,0 +1,233 @@
+# Relève — on prend le relais, ensemble
+
+<img src="releve-logo.png" alt="Relève" width="220">
+
+Relève est une petite boîte à outils pour organiser le quotidien d'un proche dépendant qui vit chez lui,
+aidé par des auxiliaires de vie, une infirmière et sa famille. Il y a beaucoup de choses à retenir, et elles
+passent de main en main au fil de la journée. Relève les rassemble au même endroit et les tient à jour toute seule.
+
+L'outil est né d'un besoin familial et tourne au quotidien. Cette version publique ne contient aucune donnée
+personnelle. Elle est faite pour qu'une autre famille puisse la reprendre et l'adapter.
+
+**Aucun serveur à louer, aucune application à installer.** Tout repose sur des outils gratuits :
+Google Agenda, Sheets, Forms et Docs pour les données et les écrans, et GitHub Actions pour faire tourner
+les scripts toutes les heures. Côté maison, il suffit d'imprimer quelques QR codes.
+
+> Relève est un aide-mémoire. Il ne remplace ni l'ordonnance, ni le pilulier, ni l'avis des soignants.
+
+## Les modules
+
+| Module | Ce qu'il fait | Qui s'en sert |
+|---|---|---|
+| **Planning** (`releve_planning.py`) | Le service d'aide à domicile envoie son planning mensuel en PDF par mail. Le script le lit et remplit un agenda Google partagé avec la famille. | Personne : c'est automatique |
+| **Pharmacie** (`pharmacie_alertes.py`) | Estime le stock de chaque médicament, prévient quand il faut passer à la pharmacie ou renouveler une ordonnance. Au retour de la pharmacie, un formulaire (QR code) met le stock à jour. | Les auxiliaires, la famille |
+| **Page « Aujourd'hui »** (`aujourdhui.py`) | Un Google Doc réécrit toutes les heures : passages du jour, tâches par moment de la journée, météo avec une alerte « linge dehors », rappel pharmacie, demandes ponctuelles. | Les auxiliaires, par QR code |
+| **Demandes** (dans `aujourdhui.py`) | Un formulaire d'une question, à dicter au micro du téléphone, pour ajouter une tâche qui ne revient pas toutes les semaines. Il fonctionne aussi avec un raccourci Siri. | La personne aidée, la famille |
+| **Menus et courses** (`menus.py`) | Trois idées de menus (midi et soir) pour les six jours à venir, choisies dans une banque de recettes. Une liste de courses toujours à jour, triée par rayon, pour la commande en drive. Le menu du jour s'affiche sur la page « Aujourd'hui » avec sa recette. | La personne aidée choisit, les auxiliaires cuisinent |
+
+Chaque module fonctionne seul. Vous pouvez n'en installer qu'un.
+
+## Comment ça s'articule
+
+```
+Service d'aide ──PDF par mail──▶ Gmail ──▶ GitHub Actions ──▶ Google Agenda « Relève — Interventions »
+                                              │
+           Google Sheets (tâches, RDV, ◀──────┤──────▶ Google Doc « Aujourd'hui »  ◀── QR code (cuisine)
+           médicaments, recettes)             │──────▶ Google Doc « Courses »      ◀── QR code (cuisine)
+                                              │
+           Google Forms (pharmacie, ──────────┘
+           demandes, menus)  ◀── QR codes, téléphone, Siri
+```
+
+Les scripts tournent sur GitHub Actions :
+
+| Workflow | Fréquence | Script |
+|---|---|---|
+| `planning.yml` | toutes les heures | `releve_planning.py` |
+| `pharmacie.yml` | chaque matin | `pharmacie_alertes.py` |
+| `aujourdhui.yml` | toutes les heures de 6h à 21h | `aujourdhui.py`, qui appelle `menus.py` |
+
+## Installation
+
+Comptez une heure la première fois. Il faut un compte Google, un compte GitHub et une boîte Gmail pour
+recevoir le planning et envoyer les alertes.
+
+### 1. Le compte de service Google
+
+1. Dans [Google Cloud Console](https://console.cloud.google.com/), créez un projet, par exemple « releve ».
+2. Activez les API **Google Calendar**, **Google Sheets**, **Google Forms** et **Google Docs**.
+3. Créez un **compte de service** (IAM et administration → Comptes de service), puis une **clé JSON**.
+   Gardez le fichier : son contenu ira dans un secret GitHub. Supprimez-le de votre ordinateur ensuite.
+4. Notez l'adresse du compte de service (`…@….iam.gserviceaccount.com`). Chaque fichier Google utilisé
+   par Relève doit être partagé avec elle, en **Éditeur** (en « Modifier les événements » pour l'agenda).
+
+Un compte de service n'a pas d'espace Drive : créez les fichiers avec votre propre compte, puis partagez-les.
+
+### 2. Les fichiers Google
+
+Le dossier `modeles/` contient un CSV par onglet. Dans Google Sheets : Fichier → Importer → Importer,
+puis « Insérer de nouvelles feuilles ». Mettez la Sheet en **français** (Fichier → Paramètres → Paramètres
+régionaux : France), sinon les formules ci-dessous ne passeront pas (séparateur `;`).
+
+| Fichier à créer | Type | Onglets et modèles | Module |
+|---|---|---|---|
+| Relève — Interventions | Agenda | | Planning, page |
+| Relève — Pharmacie | Sheet | *Médicaments* (`pharmacie.csv`, voir plus bas), *Journal* | Pharmacie |
+| Relève — Retour de pharmacie | Formulaire vide | rempli par le script | Pharmacie |
+| Tâches récurrentes | Sheet | `taches.csv` (premier onglet) | Page |
+| RDV récurrents | Sheet | `rdv.csv` (premier onglet), facultatif | Page |
+| Relève — Aujourd'hui | Doc vide | | Page |
+| Relève — Ajouter une tâche | Formulaire vide | rempli par le script | Demandes |
+| Relève — Demandes | Sheet | *Demandes* (`demandes.csv`) | Demandes |
+| Relève — Recettes | Sheet | *Recettes*, *Ingrédients*, *Basiques* (`recettes.csv`, `ingredients.csv`, `basiques.csv`) | Menus |
+| Relève — Menus | Formulaire vide | rempli par le script | Menus |
+| Relève — Courses | Doc vide | | Menus |
+
+Les deux Docs sont lus par QR code : partagez-les aussi en **« Tous les utilisateurs disposant du lien » → Lecteur**.
+Ils n'affichent jamais le nom d'un médicament.
+
+### 3. Le dépôt et les secrets
+
+1. Créez un dépôt **privé** à partir de celui-ci (bouton « Use this template » ou fork puis passage en privé).
+2. Dans **Settings → Secrets and variables → Actions**, ajoutez les secrets des modules que vous utilisez.
+   L'identifiant d'un fichier Google est la longue suite de caractères dans son adresse, entre `/d/` et `/edit`.
+
+| Secret | Contenu | Modules |
+|---|---|---|
+| `GOOGLE_SA_JSON` | tout le contenu du fichier JSON de la clé | tous |
+| `GMAIL_USER` | l'adresse Gmail qui reçoit le planning et envoie les mails | tous |
+| `GMAIL_APP_PASSWORD` | un [mot de passe d'application](https://myaccount.google.com/apppasswords) de ce compte | tous |
+| `NOTIFY_TO` | facultatif : l'adresse de l'aidant qui reçoit les contrôles et copies | tous |
+| `CALENDAR_ID` | Paramètres de l'agenda → « ID de l'agenda » | Planning, page, menus |
+| `PLANNING_TO` | facultatif : l'adresse à laquelle le service envoie le planning, si elle est redirigée vers `GMAIL_USER` | Planning |
+| `PHARMA_SHEET_ID`, `PHARMA_FORM_ID` | Sheet et formulaire pharmacie | Pharmacie |
+| `PHARMA_TO` | adresses qui reçoivent les alertes pharmacie, séparées par des virgules | Pharmacie |
+| `TACHES_SHEET_ID`, `RDV_SHEET_ID`, `AUJOURDHUI_DOC_ID` | Sheets tâches et RDV, Doc « Aujourd'hui » | Page |
+| `DEMANDES_FORM_ID`, `DEMANDES_SHEET_ID` | formulaire et Sheet des demandes | Demandes |
+| `RECETTES_SHEET_ID`, `MENUS_FORM_ID`, `COURSES_DOC_ID` | Sheet recettes, formulaire menus, Doc courses | Menus |
+
+3. Dans l'onglet **Variables** (même page), ajoutez `METEO_LAT` et `METEO_LON`, les coordonnées du domicile
+   (clic droit sur Google Maps). Sans elles, la météo est celle de Paris.
+4. Dans **Actions**, lancez chaque workflow une fois à la main (« Run workflow ») et lisez le journal.
+   Le premier passage crée les questions des formulaires et affiche leur lien de réponse.
+5. Si le journal indique « Publication automatique impossible », ouvrez le formulaire et cliquez sur **Publier**.
+6. Imprimez les QR codes : un générateur en ligne suffit, ou la bibliothèque Python `qrcode`.
+   Pour un formulaire : `https://docs.google.com/forms/d/<ID>/viewform`.
+   Pour un Doc : `https://docs.google.com/document/d/<ID>/mobilebasic` (lecture confortable sur téléphone).
+
+Pour tester sans rien écrire : `python3 aujourdhui.py --dry-run`, `python3 menus.py --dry-run --date 2027-01-15`,
+`python3 pharmacie_alertes.py --dry-run`, `python3 releve_planning.py --pdf planning.pdf --dry-run`.
+
+## Les modules en détail
+
+### Planning
+
+Le service envoie son planning en PDF à une adresse dédiée, redirigée vers Gmail. Toutes les heures, le script :
+1. cherche les mails non traités avec un PDF ;
+2. le convertit en créneaux avec `pdftotext -layout` ;
+3. remplace, dans l'agenda, les créneaux du mois qu'il avait créés (repérés par une étiquette privée) ;
+4. pose le libellé Gmail `releve-traite`, ou `releve-erreur` en cas d'échec avec un seul mail d'alerte
+   (retirez le libellé pour relancer) ;
+5. envoie un mail de contrôle avec le résumé du mois.
+
+**À adapter :** chaque service a sa propre mise en page. `lire_creneaux` suit un format précis
+(« Planning Interventions », le mois, puis une ligne par jour : `S52 L. 22 08:00-09:00 NOM, Prénom`).
+Ajustez `TIME_RE`, `DAY_RE` et `lire_creneaux` à votre PDF, et testez avec `--pdf … --dry-run`.
+Les réglages en tête du script couvrent les cas rencontrés : heure de fin du soir tronquée dans le PDF
+(`FIN_SOIR_PAR_DEFAUT`), ménage hebdomadaire le mercredi matin (`MENAGE`), noms toujours coupés (`NOMS_CONNUS`).
+
+### Pharmacie
+
+L'onglet *Médicaments* commence ligne 6. Les lignes 1 à 5 servent aux seuils et aux titres :
+- **B3** : jours de stock restants qui déclenchent l'alerte « pharmacie » (10 par exemple) ;
+- **D3** : jours avant la fin de l'ordonnance qui déclenchent l'alerte « ordonnance » (21 par exemple) ;
+- **ligne 5** : les titres de colonnes du modèle `pharmacie.csv`, puis K à Q.
+
+Colonnes A à J à remplir (voir le modèle), puis ces formules en ligne 6, à recopier vers le bas :
+
+| Colonne | Titre | Formule (ligne 6) |
+|---|---|---|
+| K | Stock estimé | `=IF(OR(D6="";F6="";G6="";D6=0);"";MAX(0;F6-D6*MAX(0;TODAY()-G6)))` |
+| L | Jours restants | `=IF(K6="";"";ROUNDDOWN(K6/D6))` |
+| M | Rupture prévue | `=IF(L6="";"";TODAY()+L6)` |
+| N | Fin d'ordonnance | `=IF(OR(H6="";I6="");"";EDATE(H6;I6))` |
+| O | Jours avant fin | `=IF(N6="";"";N6-TODAY())` |
+| P | Statut | `=IF(B6="";"";LET(p;AND(L6<>"";L6<=$B$3);o;AND(O6<>"";O6<=$D$3);IF(AND(p;o);"Pharmacie + Ordonnance";IF(p;"Pharmacie";IF(o;"Ordonnance";"OK")))))` |
+| Q | Dernière alerte | laissée vide, remplie par le script |
+
+Chaque matin, le script lit les retours de pharmacie (nombre de boîtes rapportées, nouvelle ordonnance),
+met le stock à jour, resynchronise le formulaire avec la liste des médicaments, puis envoie les alertes
+(au plus une tous les 3 jours par médicament). Le vendredi, l'aidant reçoit un récapitulatif.
+Les lignes dont le médicament commence par « Exemple » sont ignorées.
+Saisissez toujours la vraie date de comptage, jamais une date future : l'estimation en dépend.
+
+### Page « Aujourd'hui »
+
+Le Doc est réécrit toutes les heures de 6h à 21h. Il contient :
+- la date ;
+- la météo, avec un bandeau quand la pluie est probable entre 8h et 20h (probabilité de 50 % ou plus, ou 0,5 mm) ;
+- un rappel « pharmacie à prévoir » sans nom de médicament ;
+- les demandes du jour, les rappels menus et courses ;
+- les passages (agenda et RDV hebdomadaires) et le menu du jour ;
+- les tâches, rangées en Matin, Soir, Dans la journée et Au besoin.
+
+Règles lues dans la Sheet des tâches (colonnes Tâche, Récurrence, Jour fixe, Période, Note) :
+- **Récurrence :** `quotidienne`, `… par jour`, `hebdomadaire` ou `… par semaine` avec le ou les jours
+  (« lundi », « mardi, vendredi »), `mensuel` ou `… par mois` avec le rang (« 1er et 3e mercredi »),
+  `on demand` ou `au besoin`.
+- **Période :** `matin`, `soir`, `matin et soir`, sinon « Dans la journée ».
+- **Note :** `automne-hiver` ou `printemps-été` limite la tâche à la saison. Toute autre note s'affiche entre parenthèses.
+- Une règle non comprise est ignorée et signalée dans le journal du workflow.
+
+### Demandes ponctuelles
+
+Le formulaire a deux questions : « Qu'y a-t-il à faire ? » (à dicter) et « Pour quand ? » (aujourd'hui, demain,
+cette semaine). La demande apparaît sur la page au passage suivant et une copie part par mail.
+« Cette semaine » reste affiché jusqu'au dimanche. Une demande « Aujourd'hui » envoyée après 20h reste affichée
+le lendemain. Pour retirer une demande : cocher « Masquer » dans la Sheet.
+
+**Raccourci Siri :** le journal du premier passage donne l'adresse `…/formResponse` et l'identifiant
+`entry.…` de la question. Dans l'app Raccourcis : « Dicter le texte », puis « Obtenir le contenu de l'URL »
+en méthode POST, corps « Formulaire », un champ `entry.…` qui reçoit le texte dicté.
+
+### Menus et courses
+
+À chaque passage de la page, `menus.py` :
+1. lit les réponses du formulaire « Menus » et les range dans l'onglet *Menus* de la Sheet Recettes ;
+2. prépare, une fois pour toutes, trois propositions midi et soir pour aujourd'hui et les cinq jours suivants.
+   Les propositions respectent la saison et écartent les plats mangés depuis moins de 10 jours. Elles favorisent
+   les plats souvent choisis et comptent au moins un plat avec des pommes de terre. Quand l'agenda ne montre
+   aucun passage à midi, les plats rapides passent en priorité ;
+3. un plat prévu pour quatre (colonne « Restes prévus ») donne le lendemain des propositions « restes de … » au midi ;
+4. remet le formulaire à jour : une question par jour, « On verra le jour même », « Autre » pour une idée libre,
+   et une case « La commande drive est passée » qui sort les repas choisis de la liste de courses ;
+5. réécrit le Doc « Courses » : ingrédients additionnés et triés par rayon, puis les basiques,
+   les articles à vérifier et les repas de secours ;
+6. ajoute à la page le menu du jour avec les étapes, et des rappels : menu à choisir pour les trois jours qui viennent,
+   courses du jour ou du lendemain pas commandées, aucune commande depuis 7 jours.
+
+Les onglets *Propositions*, *Menus*, *Formulaire*, *Réponses* et *Commandes* se créent au premier passage.
+La banque fournie compte 30 classiques français. Ajoutez vos plats de famille, adaptez les quantités
+(colonne « Portions »), et décochez « Actif » pour retirer un plat sans l'effacer.
+La colonne « Textures possibles » sert à noter les plats qui se mixent, si la déglutition devient difficile.
+Demandez conseil à l'équipe soignante.
+
+## Données et vie privée
+
+- Les données restent dans votre compte Google. Le dépôt GitHub ne contient que le code. Gardez-le **privé** :
+  les journaux des workflows peuvent afficher des noms de plats, de tâches ou de médicaments.
+- Les secrets (clé du compte de service, mot de passe d'application) ne vont que dans les secrets GitHub.
+  `.gitignore` exclut les `*.json`, `*.pdf` et `*.ics`.
+- Les pages ouvertes par QR code sont lisibles par toute personne qui a le lien. N'y mettez rien de médical :
+  la page « Aujourd'hui » ne cite jamais un médicament.
+- Les formulaires ne demandent aucune donnée d'identité.
+
+## Pistes pour la suite
+
+- Un écran e-ink (par exemple TRMNL) dans l'entrée, qui affiche la page « Aujourd'hui » à la place du Doc.
+- Un Raspberry Pi avec Home Assistant pour piloter un lit médicalisé ou la mise en veille de la télé.
+- Un pointage des passages par QR code.
+
+## Licence
+
+[MIT](LICENSE). Vous pouvez reprendre, modifier et redistribuer ce code librement.

@@ -1,0 +1,5 @@
+*.json
+*.pdf
+*.ics
+__pycache__/
+.env
