@@ -2,10 +2,11 @@
 
 À chaque passage de la page « Aujourd'hui » (toutes les heures de 6h à 21h) :
   1. lit les réponses du formulaire « Relève — Menus » et met à jour l'onglet Menus de la Sheet Recettes ;
-  2. prépare 3 propositions (midi + soir) pour chacun des 6 prochains jours, une fois pour toutes,
-     en tenant compte de la saison, des plats mangés récemment, des préférences (plats souvent choisis),
-     des restes (un plat pour 4 au midi donne « restes » le lendemain midi) et de la présence
-     d'une auxiliaire à midi ou le soir (sinon : plats rapides) ;
+  2. prépare 3 propositions de plat pour chacun des 6 prochains jours, une fois pour toutes.
+     Un seul plat par jour, mangé le midi ; le soir, ce sont les restes si le plat est prévu pour 4
+     (colonne « Restes prévus »), sinon un soir léger (soupe, jambon, fromage…). Les propositions
+     tiennent compte de la saison, des plats mangés récemment, des plats souvent choisis et de la
+     présence d'une auxiliaire à midi (sinon : plats rapides en priorité) ;
   3. remet le formulaire à jour (une question par jour, « On verra le jour même », « Autre »,
      et une case « La commande drive est passée ») ;
   4. réécrit le Google Doc « Relève — Courses » : ingrédients des repas choisis et pas encore commandés,
@@ -15,9 +16,13 @@
 Variables d'environnement : RECETTES_SHEET_ID, MENUS_FORM_ID, COURSES_DOC_ID (+ CALENDAR_ID).
 Test sans rien écrire :  python3 menus.py --dry-run [--date 2026-12-28]
 """
+import difflib
 import os
 import random
 import re
+import smtplib
+import unicodedata
+from email.message import EmailMessage
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -32,6 +37,8 @@ OUBLI = 10                 # un plat mangé n'est pas reproposé pendant 10 jour
 RAPIDE = 35                # minutes max quand aucune auxiliaire n'est là pour cuisiner
 CRENEAUX = {"midi": (10 * 60 + 30, 13 * 60 + 30), "soir": (17 * 60, 20 * 60)}
 OPT_ON_VERRA = "On verra le jour même"
+VERSION = "v2"             # un plat par jour ; change si la logique des propositions change
+SOIRS = {"restes": "Restes du midi", "leger": "Soir léger"}
 Q_COURSES = "Courses"
 OPT_COMMANDE = "La commande drive est passée"
 RAYONS = ["Fruits et légumes", "Boucherie et volaille", "Charcuterie et traiteur", "Crèmerie et fromage",
@@ -151,8 +158,14 @@ def charger_etat(sheets, sid):
 
 # ---------------------------------------------------------------- textes des propositions
 def libelle(codes, rec):
-    """« R01/R23 » -> « Midi : Hachis parmentier, assez pour demain · Soir : Omelette… »."""
+    """« R01/restes » -> « Hachis parmentier · restes le soir » ; « R07/leger » -> « … · soir léger »."""
     midi, soir = (codes.split("/") + [""])[:2]
+    if soir in SOIRS:
+        r = rec.get(midi)
+        plat = r["plat"] if r else midi
+        if r and r["accomp"] not in ("", "—"):
+            plat += f", {r['accomp'][0].lower() + r['accomp'][1:]}"
+        return plat + (" · restes le soir" if soir == "restes" else " · soir léger")
     if midi.startswith("restes:"):
         r = rec.get(midi[7:])
         m = f"restes de {r['plat'][0].lower() + r['plat'][1:]}" if r else "restes"
@@ -189,32 +202,19 @@ def proposer(d, base, rec, exclus, deja_proposes, faveurs, cuisine):
         return [(1 + 0.3 * min(faveurs.get(r["id"], 0), 5)) * (0.25 if r["id"] in deja_proposes else 1)
                 * (4 if not cuisine[moment] and r["temps"] <= RAPIDE else 1) for r in liste]
 
-    soirs_c = candidats(("Dîner", "Les deux"), "soir")
-    if base:
-        midis = [base] * NB_PROPOSITIONS
-    else:
-        midis_c = candidats(("Déjeuner", "Les deux"), "midi")
-        choix = tirage(rng, midis_c, poids(midis_c, "midi"), NB_PROPOSITIONS)
-        if choix and not any(r["pdt"] for r in choix):  # au moins un plat avec des pommes de terre
-            pdt = [r for r in midis_c if r["pdt"] and r not in choix]
-            if pdt:
-                choix[-1] = rng.choice(pdt)
-        midis = [r["id"] for r in choix]
-    soirs = tirage(rng, soirs_c, poids(soirs_c, "soir"), len(soirs_c))
-    out = []
-    for m in midis:
-        s = next((s for s in soirs if s["id"] != m and s["id"] not in [o.split("/")[1] for o in out]), None)
-        s = s or (soirs[0] if soirs else None)
-        out.append(f"{m}/{s['id'] if s else ''}")
+    midis_c = candidats(("Déjeuner", "Les deux"), "midi")
+    choix = tirage(rng, midis_c, poids(midis_c, "midi"), NB_PROPOSITIONS)
+    if choix and not any(r["pdt"] for r in choix):  # au moins un plat avec des pommes de terre
+        pdt = [r for r in midis_c if r["pdt"] and r not in choix]
+        if pdt:
+            choix[-1] = rng.choice(pdt)
+    out = [f"{r['id']}/{'restes' if r['restes'] else 'leger'}" for r in choix]
     return list(dict.fromkeys(out))
 
 
 def base_du_jour(d, menus, rec):
-    """« restes:R04 » si la veille, le plat du midi était prévu pour 4."""
-    veille = menus.get(d - timedelta(days=1))
-    if veille and veille[3] in rec and rec[veille[3]]["restes"]:
-        return "restes:" + veille[3]
-    return ""
+    """Repère de version des propositions : on les refait si la logique a changé."""
+    return VERSION
 
 
 def presence(cal, cal_id, debut, nb):
@@ -240,6 +240,66 @@ def presence(cal, cal_id, debut, nb):
     return out
 
 
+# ---------------------------------------------------------------- reconnaissance du champ « Autre »
+MOTS_VIDES = {"de", "du", "des", "la", "le", "les", "au", "aux", "a", "et", "avec", "en", "un", "une", "sans", "pour",
+              "on", "midi", "soir", "plat", "fait", "faire", "maison", "bien", "petit", "peu", "puis", "ou"}
+
+
+def mots(texte):
+    """« Lentilles, saucisses ! » -> ["lentille", "saucisse"] (minuscules, sans accents ni pluriel)."""
+    t = unicodedata.normalize("NFD", str(texte).lower())
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn").replace("œ", "oe")
+    return [m.rstrip("sx") if len(m) > 3 else m for m in re.findall(r"[a-z]+", t)
+            if m not in MOTS_VIDES and len(m) > 1]
+
+
+def proche(a, b):
+    """Même mot, ou faute de frappe légère (« parmentié » ~ « parmentier »)."""
+    return a == b or (len(a) > 3 and len(b) > 3 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.8)
+
+
+def chercher_recette(texte, rec, ingr, d):
+    """(recette reconnue ou None, recette la plus proche ou None) pour une idée libre.
+
+    Un mot trouvé dans le nom du plat vaut 3, dans l'accompagnement 1,5, dans les ingrédients 1.
+    La recette est reconnue quand tous les mots de l'idée s'y retrouvent, dont au moins un dans le nom
+    ou l'accompagnement ; sinon on garde l'idée telle quelle et on signale la recette la plus proche.
+    """
+    q = mots(texte)
+    if not q:
+        return None, None
+    notes = []
+    for r in rec.values():
+        champs = [(mots(r["plat"]), 3), (mots(r["accomp"]), 1.5),
+                  ([m for nom, *_ in ingr.get(r["id"], []) for m in mots(nom)], 1)]
+        pts = [max((p for ms, p in champs if any(proche(w, m) for m in ms)), default=0) for w in q]
+        if not any(pts):
+            continue
+        complet = all(pts) and max(pts) >= 1.5
+        notes.append((complet, sum(pts) / len(q), r["actif"] and saison_ok(r["saison"], d), -len(r["plat"]), r["id"]))
+    if not notes:
+        return None, None
+    meilleure = max(notes)
+    return (meilleure[4] if meilleure[0] else None), meilleure[4]
+
+
+def signaler_idees(idees):
+    """Mail à l'aidant : idées libres que la banque ne connaît pas encore."""
+    user, pwd = os.environ.get("GMAIL_USER"), os.environ.get("GMAIL_APP_PASSWORD")
+    if not (user and pwd and idees):
+        return
+    msg = EmailMessage()
+    msg["From"], msg["To"] = user, os.environ.get("NOTIFY_TO") or user
+    msg["Subject"] = "Relève 🍽️ Idée de menu hors banque : " + idees[0][1][:50]
+    msg.set_content("\n".join(f"- {d} : « {t} »" + (f" (le plus proche dans la banque : {p})" if p else "")
+                              for d, t, p in idees)
+                    + "\n\nCes repas sont dans la liste de courses sans ingrédients. Pour que Relève les reconnaisse "
+                      "la prochaine fois : ajouter la recette dans la Sheet Relève — Recettes.")
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as srv:
+        srv.login(user, pwd)
+        srv.send_message(msg)
+
+
 # ---------------------------------------------------------------- réponses du formulaire
 def lire_reponses(forms, form_id):
     out, jeton = [], None
@@ -252,7 +312,7 @@ def lire_reponses(forms, form_id):
             return sorted(out, key=lambda x: x.get("lastSubmittedTime", ""))
 
 
-def traiter_reponses(reponses, questions, traitees, menus, props, rec):
+def traiter_reponses(reponses, questions, traitees, menus, props, rec, ingr=None, idees=None):
     """Met à jour menus (dict date -> ligne) ; renvoie (ids traités, dates de commande)."""
     nouveaux, commandes = [], []
     for r in reponses:
@@ -272,14 +332,22 @@ def traiter_reponses(reponses, questions, traitees, menus, props, rec):
             codes = next((c for t, c in props.get(d, {}).get("options", []) if t == val), None)
             if codes:
                 m, s = codes.split("/")
-                plat_m = (libelle(codes, rec).split(" · ")[0][7:] if m.startswith("restes:")
-                          else rec[m]["plat"] if m in rec else m)
-                menus[d] = [sfr(d), plat_m[0].upper() + plat_m[1:], rec[s]["plat"] if s in rec else "",
+                plat_m = rec[m]["plat"] if m in rec else m
+                menus[d] = [sfr(d), plat_m, SOIRS.get(s, rec[s]["plat"] if s in rec else ""),
                             m, s, quand.strftime("%d/%m/%Y %H:%M"), ""]
             elif val == OPT_ON_VERRA:
                 menus[d] = [sfr(d), OPT_ON_VERRA, "", "", "", quand.strftime("%d/%m/%Y %H:%M"), ""]
-            else:   # « Autre » : idée libre, rien d'automatique dans la liste de courses
-                menus[d] = [sfr(d), val[0].upper() + val[1:], "", "", "", quand.strftime("%d/%m/%Y %H:%M"), ""]
+            else:   # « Autre » : on cherche la recette la plus proche dans la banque
+                trouve, voisin = chercher_recette(val, rec, ingr or {}, d)
+                if trouve:
+                    soir = "restes" if rec[trouve]["restes"] else "leger"
+                    menus[d] = [sfr(d), rec[trouve]["plat"], SOIRS[soir], trouve, soir,
+                                quand.strftime("%d/%m/%Y %H:%M"), ""]
+                    print(f"« {val} » reconnu : {rec[trouve]['plat']}")
+                else:
+                    menus[d] = [sfr(d), val[0].upper() + val[1:], "", "", "", quand.strftime("%d/%m/%Y %H:%M"), ""]
+                    if idees is not None:
+                        idees.append((titre_jour(d), val, rec[voisin]["plat"] if voisin else ""))
         if commande:
             for d, l in menus.items():
                 if d >= quand.date() and not l[6]:
@@ -293,7 +361,7 @@ def traiter_reponses(reponses, questions, traitees, menus, props, rec):
 def description_jour(d, menus, cuisine):
     m = menus.get(d)
     if m:
-        txt = f"✓ Déjà choisi : {m[1]}" + (f" · soir : {m[2]}" if m[2] else "") + ". Pour changer, cochez une autre ligne."
+        txt = f"✓ Déjà choisi : {m[1]}" + (f" ({m[2].lower()})" if m[2] else "") + ". Pour changer, cochez une autre ligne."
     else:
         txt = ""
     if not cuisine.get("midi", True):
@@ -382,13 +450,15 @@ def ligne_ingredient(nom, q, u):
 
 
 def liste_courses(menus, rec, ingr, basiques, j, maintenant):
-    attente = sorted((d, l) for d, l in menus.items() if d >= j and not l[6] and (l[3] in rec or l[4] in rec))
+    attente = sorted((d, l) for d, l in menus.items() if d >= j and not l[6] and l[1] != OPT_ON_VERRA
+                     and (l[3] in rec or not l[3]))
     b = [("TITLE", "Liste de courses"), ("SUB", f"Mise à jour le {maintenant:%d/%m à %Hh%M}")]
     if attente:
         b.append(("HEADING_2", "Pour ces repas"))
         for d, l in attente:
-            b.append(("PASSAGE", f"{JOURS[d.weekday()].capitalize()} {d.day} · midi : {l[1]}"
-                                 + (f" · soir : {l[2]}" if l[2] else "")))
+            b.append(("PASSAGE", f"{JOURS[d.weekday()].capitalize()} {d.day} · {l[1]}"
+                                 + (f" ({l[2].lower()})" if l[2] else "")
+                                 + ("" if l[3] in rec else " : hors banque, ingrédients à ajouter à la main")))
         total = {}
         for _, l in attente:
             for code in (l[3], l[4]):
@@ -444,6 +514,8 @@ def blocs_page(menus, rec, commandes, j):
         section.append(("NORMAL", "Pas encore choisi."))
         return bandeaux, section
     for moment, plat, code in (("Midi", m[1], m[3]), ("Soir", m[2], m[4])):
+        if code in SOIRS:
+            plat = plat.lower() if code == "restes" else "repas léger"
         if not plat:
             continue
         r = rec.get(code)
@@ -451,8 +523,10 @@ def blocs_page(menus, rec, commandes, j):
                         + (f", avec {r['accomp'][0].lower() + r['accomp'][1:]}" if r and r["accomp"] not in ("", "—") else "")))
         if r and r["etapes"]:
             section.append(("NORMAL", r["etapes"]))
-        elif code.startswith("restes:"):
-            section.append(("NORMAL", "Réchauffer les restes de la veille."))
+        elif code == "restes":
+            section.append(("NORMAL", "Réchauffer ce qui reste du midi."))
+        elif code == "leger":
+            section.append(("NORMAL", "Quelque chose de simple : soupe, jambon, fromage, yaourt…"))
     return bandeaux, section
 
 
@@ -471,7 +545,14 @@ def executer(sheets, cal, docs, forms, j, maintenant, ecrire_doc, dry=False):
     # 1. réponses
     nouveaux, cmd = [], []
     if form_id:
-        nouveaux, cmd = traiter_reponses(lire_reponses(forms, form_id), questions, traitees, menus, props, rec)
+        idees = []
+        nouveaux, cmd = traiter_reponses(lire_reponses(forms, form_id), questions, traitees, menus, props, rec,
+                                         ingr, idees)
+        if idees and not dry:
+            try:
+                signaler_idees(idees)
+            except Exception as err:
+                print("Mail des idées hors banque impossible :", err)
         commandes += [jfr(c[0]) for c in cmd]
         if nouveaux:
             print(len(nouveaux), "réponse(s) Menus traitée(s)", "dont commande" if cmd else "")
@@ -512,8 +593,9 @@ def executer(sheets, cal, docs, forms, j, maintenant, ecrire_doc, dry=False):
 
     # 4. formulaire
     lien_courses = f"https://docs.google.com/document/d/{doc_id}/mobilebasic" if doc_id else ""
-    desc = ("Choisissez ensemble un menu par jour. Rien n'est obligatoire : on peut répondre pour un seul jour, "
-            "et changer d'avis en renvoyant le formulaire. Une autre envie ? Cochez « Autre » et dictez-la."
+    desc = ("Choisissez ensemble un plat par jour. Rien n'est obligatoire : on peut répondre pour un seul jour, "
+            "et changer d'avis en renvoyant le formulaire. Une autre envie ? Cochez « Autre » et dictez-la "
+            "(par exemple « hachis parmentier » ou « saucisses purée ») : Relève cherche la recette correspondante."
             + (f"\n\nListe de courses : {lien_courses}" if lien_courses else ""))
     voulus = items_voulus(jours, props, menus, pres, rec)
     if dry:

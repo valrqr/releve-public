@@ -23,7 +23,7 @@ les scripts toutes les heures. Côté maison, il suffit d'imprimer quelques QR c
 | **Pharmacie** (`pharmacie_alertes.py`) | Estime le stock de chaque médicament, prévient quand il faut passer à la pharmacie ou renouveler une ordonnance. Au retour de la pharmacie, un formulaire (QR code) met le stock à jour. | Les auxiliaires, la famille |
 | **Page « Aujourd'hui »** (`aujourdhui.py`) | Un Google Doc réécrit toutes les heures : passages du jour, tâches par moment de la journée, météo avec une alerte « linge dehors », rappel pharmacie, demandes ponctuelles. | Les auxiliaires, par QR code |
 | **Demandes** (dans `aujourdhui.py`) | Un formulaire d'une question, à dicter au micro du téléphone, pour ajouter une tâche qui ne revient pas toutes les semaines. Il fonctionne aussi avec un raccourci Siri. | La personne aidée, la famille |
-| **Menus et courses** (`menus.py`) | Trois idées de menus (midi et soir) pour les six jours à venir, choisies dans une banque de recettes. Une liste de courses toujours à jour, triée par rayon, pour la commande en drive. Le menu du jour s'affiche sur la page « Aujourd'hui » avec sa recette. | La personne aidée choisit, les auxiliaires cuisinent |
+| **Menus et courses** (`menus.py`) | Trois idées de plat pour les six jours à venir, choisies dans une banque de recettes. Une liste de courses toujours à jour, triée par rayon, pour la commande en drive. Le menu du jour s'affiche sur la page « Aujourd'hui » avec sa recette. | La personne aidée choisit, les auxiliaires cuisinent |
 
 Chaque module fonctionne seul. Vous pouvez n'en installer qu'un.
 
@@ -194,13 +194,18 @@ en méthode POST, corps « Formulaire », un champ `entry.…` qui reçoit le te
 
 À chaque passage de la page, `menus.py` :
 1. lit les réponses du formulaire « Menus » et les range dans l'onglet *Menus* de la Sheet Recettes ;
-2. prépare, une fois pour toutes, trois propositions midi et soir pour aujourd'hui et les cinq jours suivants.
+2. prépare, une fois pour toutes, trois propositions de plat pour aujourd'hui et les cinq jours suivants.
+   Un seul plat par jour, mangé le midi. Le soir, ce sont les restes si le plat est prévu pour quatre
+   (colonne « Restes prévus » à Oui), sinon un soir léger (soupe, jambon, fromage…).
    Les propositions respectent la saison et écartent les plats mangés depuis moins de 10 jours. Elles favorisent
    les plats souvent choisis et comptent au moins un plat avec des pommes de terre. Quand l'agenda ne montre
    aucun passage à midi, les plats rapides passent en priorité ;
-3. un plat prévu pour quatre (colonne « Restes prévus ») donne le lendemain des propositions « restes de … » au midi ;
+3. les plats « Dîner » de la banque ne sont pas proposés automatiquement : passez-les en « Les deux » pour qu'ils le soient ;
 4. remet le formulaire à jour : une question par jour, « On verra le jour même », « Autre » pour une idée libre,
    et une case « La commande drive est passée » qui sort les repas choisis de la liste de courses ;
+   Une idée dictée dans « Autre » est rapprochée de la banque (« saucisse purée » donne « Saucisses de Toulouse »,
+   fautes de frappe comprises). Si aucune recette ne correspond, l'idée est gardée telle quelle, apparaît dans la
+   liste de courses « hors banque », et un mail signale la recette la plus proche ;
 5. réécrit le Doc « Courses » : ingrédients additionnés et triés par rayon, puis les basiques,
    les articles à vérifier et les repas de secours ;
 6. ajoute à la page le menu du jour avec les étapes, et des rappels : menu à choisir pour les trois jours qui viennent,
