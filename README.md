@@ -82,6 +82,7 @@ régionaux : France), sinon les formules ci-dessous ne passeront pas (séparateu
 | Relève — Recettes | Sheet | *Recettes*, *Ingrédients*, *Basiques* (`recettes.csv`, `ingredients.csv`, `basiques.csv`) | Menus |
 | Relève — Menus | Formulaire vide | rempli par le script | Menus |
 | Relève — Courses | Doc vide | | Menus |
+| Relève — Tâches faites | Formulaire vide | rempli par le script | Tâches cochées |
 
 Les deux Docs sont lus par QR code : partagez-les aussi en **« Tous les utilisateurs disposant du lien » → Lecteur**.
 Ils n'affichent jamais le nom d'un médicament.
@@ -105,6 +106,7 @@ Ils n'affichent jamais le nom d'un médicament.
 | `TACHES_SHEET_ID`, `RDV_SHEET_ID`, `AUJOURDHUI_DOC_ID` | Sheets tâches et RDV, Doc « Aujourd'hui » | Page |
 | `DEMANDES_FORM_ID`, `DEMANDES_SHEET_ID` | formulaire et Sheet des demandes | Demandes |
 | `RECETTES_SHEET_ID`, `MENUS_FORM_ID`, `COURSES_DOC_ID` | Sheet recettes, formulaire menus, Doc courses | Menus |
+| `SUIVI_FORM_ID` | formulaire vide « Relève — Tâches faites » | Tâches cochées |
 
 3. Dans l'onglet **Variables** (même page), ajoutez `METEO_LAT` et `METEO_LON`, les coordonnées du domicile
    (clic droit sur Google Maps). Sans elles, la météo est celle de Paris.
@@ -189,6 +191,27 @@ le lendemain. Pour retirer une demande : cocher « Masquer » dans la Sheet.
 **Raccourci Siri :** le journal du premier passage donne l'adresse `…/formResponse` et l'identifiant
 `entry.…` de la question. Dans l'app Raccourcis : « Dicter le texte », puis « Obtenir le contenu de l'URL »
 en méthode POST, corps « Formulaire », un champ `entry.…` qui reçoit le texte dicté.
+
+### Tâches cochées (facultatif)
+En haut de la page « Aujourd'hui », un lien « Laisser un mot à la suivante, ou cocher ce qui est fait » ouvre le formulaire
+**« Relève — Tâches faites »** : les tâches du jour encore à faire, en cases à cocher, par moment de la journée,
+plus « Encore à faire » et « Demandes ». Cocher est **facultatif et anonyme** : aucun nom n'est demandé, et Relève ne garde que la tâche et le jour où elle
+a été cochée, ni l'heure ni la personne. Ce n'est pas un outil de contrôle de qui fait quoi. On peut envoyer autant
+de fois qu'on veut. Au passage suivant, les tâches cochées apparaissent barrées (☑) sur la page.
+
+- Une tâche à jour fixe (draps le lundi…) pas cochée passe le lendemain dans « Encore à faire », jusqu'à être
+  cochée ou jusqu'à ce que la même tâche revienne à sa date (7 jours au plus). Une demande pas cochée reste affichée
+  de la même façon, et une demande cochée est masquée dans la Sheet des demandes.
+- **Le report ne joue que les jours où quelqu'un a coché au moins une fois.** Un jour sans aucune case cochée ne
+  reporte rien : celles qui préfèrent ne pas cocher ne créent pas de liste « en retard ».
+- Les tâches quotidiennes et « au besoin » ne sont jamais reportées.
+- **Un mot pour l'auxiliaire suivante** : la première question du formulaire, libre et facultative (« le linge est
+  à étendre »). Le mot s'affiche en bandeau « 📝 Mot de la relève » en haut de la page, et dans la question « Demandes »
+  pour être coché une fois fait. Il disparaît au plus tard le lendemain soir. Il est rangé dans la Sheet des demandes
+  (Pour quand = « Prochain passage »).
+- Les coches sont rangées dans l'onglet *Suivi* de la Sheet « Relève — Demandes » (créé au premier passage).
+
+Secret : `SUIVI_FORM_ID` (formulaire vide partagé en Éditeur avec le compte de service).
 
 ### Menus et courses
 

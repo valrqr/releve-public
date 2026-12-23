@@ -36,6 +36,7 @@ jobs:
           RECETTES_SHEET_ID: ${{ secrets.RECETTES_SHEET_ID }}
           MENUS_FORM_ID: ${{ secrets.MENUS_FORM_ID }}
           COURSES_DOC_ID: ${{ secrets.COURSES_DOC_ID }}
+          SUIVI_FORM_ID: ${{ secrets.SUIVI_FORM_ID }}
           METEO_LAT: ${{ vars.METEO_LAT }}
           METEO_LON: ${{ vars.METEO_LON }}
         run: python aujourdhui.py

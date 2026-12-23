@@ -18,6 +18,7 @@ Variables d'environnement (secrets GitHub) :
   GMAIL_USER, GMAIL_APP_PASSWORD, NOTIFY_TO   pour la copie des demandes par mail
   METEO_LAT, METEO_LON   facultatif : coordonnées du domicile pour la météo
   RECETTES_SHEET_ID, MENUS_FORM_ID, COURSES_DOC_ID   module Menus (voir menus.py)
+  SUIVI_FORM_ID     formulaire « Relève — Tâches faites » (voir suivi.py)
 
 Test sans rien écrire :  python3 aujourdhui.py --dry-run [--date 2026-12-28]
 """
@@ -110,6 +111,24 @@ def taches_du_jour(lignes, j):
     return par_moment, incomprises
 
 
+def fixes_du_jour(lignes, j):
+    """[(moment, texte)] des tâches prévues ce jour-là à cause d'un jour fixe (ni quotidiennes, ni au besoin)."""
+    out = []
+    for l in lignes[1:]:
+        l = (l + [""] * 5)[:5]
+        tache, rec, fixe, periode, note = [str(x).strip() for x in l]
+        r = rec.lower()
+        if not tache or r.startswith("quotidien") or "par jour" in r:
+            continue
+        if aujourd_hui_concerne(rec, fixe, note, j) is not True:
+            continue
+        texte = tache[0].upper() + tache[1:]
+        if note and not any(x in note.lower() for x in SAISONS):
+            texte += f" ({note})"
+        out += [(m, texte) for m in moment(periode, rec)]
+    return out
+
+
 # ---------------------------------------------------------------- sources
 def services():
     from google.oauth2 import service_account
@@ -200,22 +219,81 @@ def traiter_demandes(forms, sheets, form_id, sheet_id, ids):
     return nouvelles
 
 
-def demandes_du_jour(sheets, sheet_id, j):
+def demandes_du_jour(sheets, sheet_id, j, lignes=False, actifs=frozenset()):
+    """Demandes à afficher. Une demande pas cochée le jour où elle était prévue reste affichée
+    (7 jours au plus), mais seulement si quelqu'un a coché des tâches ce jour-là.
+
+    lignes=True : renvoie [(numéro de ligne, texte affiché, texte brut)].
+    """
     v = sheets.spreadsheets().values().get(spreadsheetId=sheet_id,
                                            range="'Demandes'!A2:G5000").execute().get("values", [])
     out = []
-    for l in v:
+    for n, l in enumerate(v, start=2):
         l = l + [""] * 7
         du, au = l[4], l[5]
         try:
             du, au = datetime.strptime(du, "%d/%m/%Y").date(), datetime.strptime(au, "%d/%m/%Y").date()
         except ValueError:
             continue
-        if str(l[6]).strip().upper() in ("TRUE", "VRAI") or not (du <= j <= au):
+        if str(l[3]).strip() == POUR_SUITE:          # les mots de la relève ont leur propre bandeau
             continue
-        out.append(l[2] + (f" (cette semaine, depuis le {du.day}/{du.month})" if au > du and du < j
-                           else " (cette semaine)" if au > du else ""))
-    return out
+        if str(l[6]).strip().upper() in ("TRUE", "VRAI") or not (du <= j <= au + timedelta(days=7)):
+            continue
+        if au < j and au not in actifs:
+            continue
+        if au < j:
+            aff = l[2] + f" (prévue le {au.day}/{au.month})"
+        else:
+            aff = l[2] + (f" (cette semaine, depuis le {du.day}/{du.month})" if au > du and du < j
+                          else " (cette semaine)" if au > du else "")
+        out.append((n, aff, l[2]))
+    return out if lignes else [a for _, a, _ in out]
+
+
+POUR_SUITE = "Prochain passage"
+
+
+def mots_de_la_releve(sheets, sheet_id, j, lignes=False):
+    """Mots laissés par une auxiliaire pour la suivante, affichés jusqu'au lendemain soir s'ils ne sont pas cochés."""
+    v = sheets.spreadsheets().values().get(spreadsheetId=sheet_id,
+                                           range="'Demandes'!A2:G5000").execute().get("values", [])
+    out = []
+    for n, l in enumerate(v, start=2):
+        l = l + [""] * 7
+        if str(l[3]).strip() != POUR_SUITE or str(l[6]).strip().upper() in ("TRUE", "VRAI"):
+            continue
+        try:
+            recu = datetime.strptime(l[0], "%d/%m/%Y %H:%M")
+        except ValueError:
+            continue
+        if not (recu.date() <= j <= recu.date() + timedelta(days=1)):
+            continue
+        quand = "aujourd'hui" if recu.date() == j else "hier"
+        out.append((n, f"{l[2]} (mot laissé {quand} à {recu:%Hh%M})", l[2]))
+    return out if lignes else [a for _, a, _ in out]
+
+
+def ajouter_mots(sheets, sheet_id, mots):
+    lignes = [[q.strftime("%d/%m/%Y %H:%M"), rid + "-mot", t, POUR_SUITE, q.strftime("%d/%m/%Y"),
+               (q + timedelta(days=1)).strftime("%d/%m/%Y"), False] for q, t, rid in mots]
+    if lignes:
+        sheets.spreadsheets().values().append(spreadsheetId=sheet_id, range="'Demandes'!A1",
+                                              valueInputOption="USER_ENTERED", insertDataOption="INSERT_ROWS",
+                                              body={"values": lignes}).execute()
+
+
+def masquer_demandes(sheets, sheet_id, j, textes):
+    """Coche « Masquer » pour les demandes et les mots cochés comme faits dans le formulaire."""
+    data = []
+    for n, aff, brut in demandes_du_jour(sheets, sheet_id, j, lignes=True,
+                                         actifs=frozenset({j - timedelta(days=k) for k in range(8)})) + \
+            mots_de_la_releve(sheets, sheet_id, j, lignes=True):
+        if aff in textes or brut in textes or any(t.startswith(brut + " (") for t in textes):
+            data.append({"range": f"'Demandes'!G{n}", "values": [[True]]})
+    if data:
+        sheets.spreadsheets().values().batchUpdate(spreadsheetId=sheet_id, body={
+            "valueInputOption": "USER_ENTERED", "data": data}).execute()
+    return len(data)
 
 
 def envoyer_copie(nouvelles):
@@ -283,10 +361,15 @@ def meteo(j):
 
 
 # ---------------------------------------------------------------- page
-def contenu(j, maintenant, pas, taches, pluie_info, pharma, demandes=(), menu=((), ())):
-    """Liste de (style, texte). Styles : TITLE, SUB, BANNER, HEADING_2, ITEM, NORMAL."""
+def contenu(j, maintenant, pas, taches, pluie_info, pharma, demandes=(), menu=((), ()),
+            faits=frozenset(), rattraper=(), lien_suivi="", mots=()):
+    """Liste de (style, texte[, lien]). Styles : TITLE, SUB, BANNER, HEADING_2, ITEM, DONE, NORMAL, LINK."""
     b = [("TITLE", f"Aujourd'hui, {JOURS[j.weekday()]} {j.day} {MOIS[j.month - 1]}"),
          ("SUB", f"Mis à jour à {maintenant:%Hh%M}")]
+    b += [("BANNER", f"📝 Mot de la relève : {m}") for m in mots]
+    if lien_suivi:
+        b.append(("LINK", "Laisser un mot à la suivante, ou cocher ce qui est fait (facultatif)", lien_suivi))
+        b.append(("SUB", "Sans nom et sans suivi de qui fait quoi : seulement ce qui reste à faire."))
     if pluie_info:
         pluie, tmin, tmax = pluie_info
         if pluie:
@@ -302,13 +385,16 @@ def contenu(j, maintenant, pas, taches, pluie_info, pharma, demandes=(), menu=((
     if demandes:
         b.append(("HEADING_2", "Demandes du jour"))
         b += [("ITEM", d) for d in demandes]
+    if rattraper:
+        b.append(("HEADING_2", "Encore à faire"))
+        b += [("ITEM", f"{t} (prévue {JOURS[d.weekday()]})") for d, t in rattraper]
     b.append(("HEADING_2", "Passages"))
     b += [("PASSAGE", p) for p in pas] or [("NORMAL", "Aucun passage prévu dans l'agenda.")]
     b += list(section_menu)
     for m in MOMENTS:
         if taches.get(m):
             b.append(("HEADING_2", m))
-            b += [("ITEM", t) for t in taches[m]]
+            b += [("DONE" if (j, m, t) in faits else "ITEM", t) for t in taches[m]]
     b.append(("SUB", "Relève · page mise à jour toutes les heures de 6h à 21h"))
     return b
 
@@ -320,9 +406,12 @@ def ecrire_doc(docs, doc_id, blocs):
     if fin > 2:
         req.append({"deleteContentRange": {"range": {"startIndex": 1, "endIndex": fin - 1}}})
     texte, styles, i = "", [], 1
-    for style, t in blocs:
-        ligne = {"ITEM": "☐  ", "PASSAGE": "•  "}.get(style, "") + t + "\n"
+    liens = []
+    for style, t, *lien in blocs:
+        ligne = {"ITEM": "☐  ", "DONE": "☑  ", "PASSAGE": "•  "}.get(style, "") + t + "\n"
         styles.append((style, i, i + len(ligne.encode("utf-16-le")) // 2))
+        if lien:
+            liens.append((i, styles[-1][2] - 1, lien[0]))
         texte += ligne
         i = styles[-1][2]
     req.append({"insertText": {"location": {"index": 1}, "text": texte}})
@@ -335,9 +424,12 @@ def ecrire_doc(docs, doc_id, blocs):
         taille = {"TITLE": 24, "HEADING_2": 16, "SUB": 10}.get(style, 14)
         ts = {"fontSize": {"magnitude": taille, "unit": "PT"}, "bold": style in ("BANNER", "HEADING_2")}
         champs = "fontSize,bold"
-        if style == "SUB":
+        if style in ("SUB", "DONE"):
             ts["foregroundColor"] = {"color": {"rgbColor": {"red": .45, "green": .45, "blue": .45}}}
             champs += ",foregroundColor"
+        if style == "DONE":
+            ts["strikethrough"] = True
+            champs += ",strikethrough"
         req.append({"updateTextStyle": {"range": {"startIndex": a, "endIndex": z - 1}, "textStyle": ts,
                                         "fields": champs}})
         if style == "BANNER":
@@ -345,6 +437,10 @@ def ecrire_doc(docs, doc_id, blocs):
                         "paragraphStyle": {"shading": {"backgroundColor": {"color": {"rgbColor":
                                            {"red": 1, "green": .95, "blue": .8}}}}},
                         "fields": "shading"}})
+    for a, z, url in liens:
+        req.append({"updateTextStyle": {"range": {"startIndex": a, "endIndex": z},
+                    "textStyle": {"link": {"url": url}, "bold": True, "underline": True},
+                    "fields": "link,bold,underline"}})
     docs.documents().batchUpdate(documentId=doc_id, body={"requests": req}).execute()
 
 
@@ -373,6 +469,43 @@ def main():
     lignes = sheets.spreadsheets().values().get(spreadsheetId=os.environ["TACHES_SHEET_ID"],
                                                 range="A:E").execute().get("values", [])
     taches, incomprises = taches_du_jour(lignes, j)
+    faits, rattraper, lien_suivi, mots = set(), [], "", []
+    if os.environ.get("SUIVI_FORM_ID") and os.environ.get("DEMANDES_SHEET_ID"):
+        try:
+            import suivi
+            fid, dsid = os.environ["SUIVI_FORM_ID"], os.environ["DEMANDES_SHEET_ID"]
+            if not a.dry_run:
+                suivi.assurer_onglet(sheets, dsid, j)
+            faits, faits_le, rids, debut, actifs = suivi.lire_suivi(sheets, dsid)
+            nouvelles, dem_faites, nouveaux_mots = suivi.traiter_reponses(forms, fid, rids)
+            if nouvelles and not a.dry_run:
+                ajouter_mots(sheets, dsid, nouveaux_mots)
+                sheets.spreadsheets().values().append(
+                    spreadsheetId=dsid, range=f"'{suivi.ONGLET}'!A1", valueInputOption="USER_ENTERED",
+                    insertDataOption="INSERT_ROWS", body={"values": nouvelles}).execute()
+                n = masquer_demandes(sheets, dsid, j, dem_faites)
+                print(len(nouvelles), "ligne(s) de suivi,", n, "demande(s) faite(s)")
+                faits, faits_le, rids, debut, actifs = suivi.lire_suivi(sheets, dsid)
+            demandes = demandes_du_jour(sheets, dsid, j, actifs=actifs)
+            mots = mots_de_la_releve(sheets, dsid, j)
+            rattraper = suivi.a_rattraper(fixes_du_jour, lignes, j, faits, faits_le, debut or j, actifs)
+            items = [(suivi.titre_q(m, j), [t for t in taches[m] if (j, m, t) not in faits])
+                     for m in MOMENTS if taches.get(m)]
+            if rattraper:
+                items.insert(0, (suivi.titre_q(suivi.RATTRAPER, j), [suivi.opt_rattraper(t, d) for d, t in rattraper]))
+            if demandes or mots:
+                items.insert(0, (suivi.titre_q(suivi.DEMANDES, j), list(dict.fromkeys(mots + demandes))))
+            items = [(suivi.Q_MOT, None)] + [(t, o) for t, o in items if o]
+            desc = ("Tout est facultatif. Laissez un mot à l'auxiliaire suivante, et cochez ce qui est fait si vous "
+                    "aimez cocher, puis Envoyer, autant de fois que vous voulez. La page « Les tâches du jour » se met "
+                    "à jour dans l'heure.\n\nPas de nom, pas de suivi de qui fait quoi : Relève garde seulement ce qui "
+                    "reste à faire, pas l'heure ni la personne. Ce n'est pas un outil de contrôle."
+                    + ("" if len(items) > 1 else "\n\nTout est fait pour aujourd'hui, merci !"))
+            if not a.dry_run:
+                suivi.synchroniser(forms, fid, items, desc)
+            lien_suivi = f"https://docs.google.com/forms/d/{fid}/viewform"
+        except Exception as err:
+            print("Suivi des tâches indisponible :", err)
     pas = passages(cal, os.environ["CALENDAR_ID"], j)
     if os.environ.get("RDV_SHEET_ID"):
         try:
@@ -398,8 +531,8 @@ def main():
         except Exception as err:
             print("Module Menus indisponible :", err)
 
-    blocs = contenu(j, maintenant, pas, taches, pluie_info, pharma, demandes, menu)
-    for s, t in blocs:
+    blocs = contenu(j, maintenant, pas, taches, pluie_info, pharma, demandes, menu, faits, rattraper, lien_suivi, mots)
+    for s, t, *_ in blocs:
         print(f"[{s}] {t}")
     if incomprises:
         print("Règles non comprises (tâches ignorées) :", ", ".join(incomprises))
