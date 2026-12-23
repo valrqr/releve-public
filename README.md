@@ -39,7 +39,8 @@ Service d'aide ──PDF par mail──▶ Gmail ──▶ GitHub Actions ──
            demandes, menus)  ◀── QR codes, téléphone, Siri
 ```
 
-Les scripts tournent sur GitHub Actions :
+Les scripts tournent sur GitHub Actions. Les fichiers de workflow sont rangés dans `exemples/workflows/`,
+pour qu'ils ne se lancent pas sur ce dépôt modèle :
 
 | Workflow | Fréquence | Script |
 |---|---|---|
@@ -90,6 +91,8 @@ Ils n'affichent jamais le nom d'un médicament.
 ### 3. Le dépôt et les secrets
 
 1. Créez un dépôt **privé** à partir de celui-ci (bouton « Use this template » ou fork puis passage en privé).
+   Dans votre copie, déplacez les trois fichiers de `exemples/workflows/` vers `.github/workflows/` :
+   ils se lanceront alors seuls aux heures prévues.
 2. Dans **Settings → Secrets and variables → Actions**, ajoutez les secrets des modules que vous utilisez.
    L'identifiant d'un fichier Google est la longue suite de caractères dans son adresse, entre `/d/` et `/edit`.
 
