@@ -369,7 +369,8 @@ def contenu(j, maintenant, pas, taches, pluie_info, pharma, demandes=(), menu=((
     b += [("BANNER", f"📝 Mot de la relève : {m}") for m in mots]
     if lien_suivi:
         b.append(("LINK", "Laisser un mot à la suivante, ou cocher ce qui est fait (facultatif)", lien_suivi))
-        b.append(("SUB", "Sans nom et sans suivi de qui fait quoi : seulement ce qui reste à faire."))
+        b.append(("SUB", "Si le lien ne s'ouvre pas : QR code « Un mot, une coche » dans la cuisine. "
+                          "Sans nom et sans suivi de qui fait quoi : seulement ce qui reste à faire."))
     if pluie_info:
         pluie, tmin, tmax = pluie_info
         if pluie:
