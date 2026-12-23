@@ -6,7 +6,7 @@ Relève est une petite boîte à outils pour organiser le quotidien d'un proche 
 aidé par des auxiliaires de vie, une infirmière et sa famille. Il y a beaucoup de choses à retenir, et elles
 passent de main en main au fil de la journée. Relève les rassemble au même endroit et les tient à jour toute seule.
 
-L'outil est né d'un besoin familial et tourne au quotidien. Cette version publique ne contient aucune donnée
+L'outil est né d'un besoin réel et tourne au quotidien. Cette version publique ne contient aucune donnée
 personnelle. Elle est faite pour qu'une autre famille puisse la reprendre et l'adapter.
 
 **Aucun serveur à louer, aucune application à installer.** Tout repose sur des outils gratuits :
