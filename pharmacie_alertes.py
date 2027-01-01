@@ -339,12 +339,20 @@ def main(dry_run=False, recap=None, aujourdhui=None):
     else:
         print("Aucune alerte aujourd'hui.")
 
-    # 4. récap du vendredi
-    if (recap if recap is not None else aujourdhui.weekday() == JOUR_RECAP) and meds:
+    # 4. récap du vendredi, une seule fois par jour même si le workflow tourne deux fois
+    #    (cron GitHub + horloge Apps Script) : la date du dernier envoi est notée en F3.
+    jour = aujourdhui.strftime("%d/%m/%Y")
+    deja_envoye = (lire(sheets, sheet_id, f"'{ONGLET}'!F3") or [[""]])[0][0] == jour
+    if recap is None and deja_envoye:
+        print("Récap déjà envoyé aujourd'hui.")
+    elif (recap if recap is not None else aujourdhui.weekday() == JOUR_RECAP) and meds:
         sujet, corps = mail_recap(meds)
         print(sujet, "\n", corps, sep="")
         if not dry_run:
             envoyer(sujet, corps, moi)
+            sheets.spreadsheets().values().update(
+                spreadsheetId=sheet_id, range=f"'{ONGLET}'!E3:F3", valueInputOption="RAW",
+                body={"values": [["Dernier récap envoyé le", jour]]}).execute()
 
 
 if __name__ == "__main__":
