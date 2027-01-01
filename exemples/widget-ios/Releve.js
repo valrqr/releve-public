@@ -29,7 +29,7 @@ function parse(raw) {
   L.forEach((l, i) => {
     if (l === head) return;
     const mot = l.match(/Mot de la relève\s*:\s*(.+)$/);
-    if (mot) { out.mot.push(mot[1].trim()); return; }
+    if (mot) { out.mot.push(mot[1].replace(/\s*\(mot laissé[^)]*\)/i, "").trim()); return; }
     if (/^[☐☑•]/.test(l)) { if (cur) (out.sec[cur] = out.sec[cur] || []).push({ done: l[0] === "☑", t: l.slice(1).trim() }); return; }
     if (l.length <= 40 && /^[☐☑•]/.test(L[i + 1] || "") && !/[:.!?)]$/.test(l)) cur = l;
   });
@@ -105,22 +105,24 @@ function ligneJournee(v, largeur) {
 const ligneDemain = s => ({ k: "Demain", a: (s.a != null ? hm(s.a) + " " : "") + s.who,
   b: s.annule ? "Annulé" : (s.what ? s.what + " · " : "") + (s.b ? "jusqu'à " + hm(s.b) : "") || null, demain: true, annule: s.annule });
 
+// Ordre : ce qui arrive (passages du jour, puis de demain), le mot, le menu, les demandes,
+// les tâches ; les passages annulés et le RDV sans heure en dernier.
+// avecHero : le titre du grand widget montre déjà le prochain passage, on ne le répète pas.
 function lignes(v, avecHero) {
   if (!v.p || !v.frais) return [];
   const r = [], passe = s => (s.b ?? s.a + 30) <= v.min;
+  const premierDemain = !v.it ? v.p.demain.find(x => x.a != null && !x.annule) : null;
   if (v.it && !avecHero) r.push({ k: hm(v.it.a), a: v.it.who, b: (v.enCours ? "En ce moment" : "Prochain passage") + (v.it.b ? " · jusqu'à " + hm(v.it.b) : ""), fort: true });
-  for (const m of v.p.mot) r.push({ k: "Mot", a: m, fort: true });
   for (const s of v.timed) if (s !== v.it && !passe(s)) r.push({ k: hm(s.a), a: s.who, b: (s.what ? s.what + " · " : "") + (s.b ? "jusqu'à " + hm(s.b) : "") });
-  // Plus aucun passage aujourd'hui : ceux de demain passent devant.
-  const demain = [...v.p.demain].sort((x, y) => x.annule - y.annule).map(ligneDemain);
-  if (!v.it) r.push(...demain);
-  for (const s of v.p.passages.filter(x => x.a == null)) r.push({ k: "RDV", a: s.who });
-  for (const s of v.annules) if ((s.b ?? s.a + 30) > v.min) r.push({ k: hm(s.a), a: s.who, b: "Annulé", annule: true });
-  if (v.it) r.push(...demain);
+  for (const s of v.p.demain) if (!s.annule && !(avecHero && s === premierDemain)) r.push({ ...ligneDemain(s), fort: s === premierDemain });
+  for (const m of v.p.mot) r.push({ k: "Mot", a: m, fort: true });
   if (v.p.menu.midi) r.push({ k: "Midi", a: v.p.menu.midi });
   if (v.p.menu.soir) r.push({ k: "Soir", a: v.p.menu.soir });
   for (const d of v.p.demandes) r.push({ k: "À faire", a: d });
-  for (const x of v.p.taches) r.push({ k: "Tâches", a: x.k, b: x.done + " sur " + x.n + " faites" });
+  for (const x of v.p.taches) if (x.done < x.n) r.push({ k: "Tâches", a: x.k, b: (x.n - x.done) + " à faire" });
+  if (v.it) for (const s of v.p.passages.filter(x => x.a == null)) r.push({ k: "RDV", a: s.who });
+  for (const s of v.annules) if (!passe(s)) r.push({ k: hm(s.a), a: s.who, b: "Annulé", annule: true });
+  for (const s of v.p.demain) if (s.annule) r.push(ligneDemain(s));
   return r;
 }
 
@@ -167,7 +169,7 @@ function construire(p, famille) {
   w.setPadding(14, 16, 14, 16);
   if (famille === "small") {
     texte(w, "Relève", 14, true, ACCENT); w.addSpacer(6);
-    const rs = lignes(v, false), x = (!v.it && rs.find(y => y.demain && !y.annule)) || rs[0];
+    const x = lignes(v, false)[0];
     if (!x) { hero(w, v, 17); w.addSpacer(); return w; }
     texte(w, x.k, 20, true, ACCENT); texte(w, x.a, 15, true, ENCRE, 2);
     if (x.b) texte(w, x.b, 12, false, GRIS, 2);
