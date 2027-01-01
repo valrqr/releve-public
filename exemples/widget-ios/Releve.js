@@ -111,9 +111,12 @@ function lignes(v, avecHero) {
   if (v.it && !avecHero) r.push({ k: hm(v.it.a), a: v.it.who, b: (v.enCours ? "En ce moment" : "Prochain passage") + (v.it.b ? " · jusqu'à " + hm(v.it.b) : ""), fort: true });
   for (const m of v.p.mot) r.push({ k: "Mot", a: m, fort: true });
   for (const s of v.timed) if (s !== v.it && !passe(s)) r.push({ k: hm(s.a), a: s.who, b: (s.what ? s.what + " · " : "") + (s.b ? "jusqu'à " + hm(s.b) : "") });
-  for (const s of v.annules) if ((s.b ?? s.a + 30) > v.min) r.push({ k: hm(s.a), a: s.who, b: "Annulé", annule: true });
+  // Plus aucun passage aujourd'hui : ceux de demain passent devant.
+  const demain = [...v.p.demain].sort((x, y) => x.annule - y.annule).map(ligneDemain);
+  if (!v.it) r.push(...demain);
   for (const s of v.p.passages.filter(x => x.a == null)) r.push({ k: "RDV", a: s.who });
-  for (const s of v.p.demain) r.push(ligneDemain(s));
+  for (const s of v.annules) if ((s.b ?? s.a + 30) > v.min) r.push({ k: hm(s.a), a: s.who, b: "Annulé", annule: true });
+  if (v.it) r.push(...demain);
   if (v.p.menu.midi) r.push({ k: "Midi", a: v.p.menu.midi });
   if (v.p.menu.soir) r.push({ k: "Soir", a: v.p.menu.soir });
   for (const d of v.p.demandes) r.push({ k: "À faire", a: d });
