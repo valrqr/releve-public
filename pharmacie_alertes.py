@@ -330,6 +330,12 @@ def main(dry_run=False, recap=None, aujourdhui=None):
         if not dry_run:
             envoyer(sujet, corps, parents, cc=moi if moi != parents else None)
             noter_alertes(sheets, sheet_id, items, aujourdhui)
+            from notif import notifier
+            n_ph = sum("Pharmacie" in m["statut"] for m in items)
+            n_or = sum("Ordonnance" in m["statut"] for m in items)
+            morceaux = ([f"{n_ph} médicament{'s' if n_ph > 1 else ''} à racheter à la pharmacie"] if n_ph else []) + \
+                       ([f"{n_or} ordonnance{'s' if n_or > 1 else ''} à renouveler chez le médecin"] if n_or else [])
+            notifier("Pharmacie", " · ".join(morceaux) + ". Le détail est dans vos mails.", priorite="high", tags=["pill"])
     else:
         print("Aucune alerte aujourd'hui.")
 

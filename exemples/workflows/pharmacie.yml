@@ -30,4 +30,13 @@ jobs:
           PHARMA_FORM_ID: ${{ secrets.PHARMA_FORM_ID }}
           PHARMA_TO: ${{ secrets.PHARMA_TO }}
           NOTIFY_TO: ${{ secrets.NOTIFY_TO }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: python pharmacie_alertes.py ${{ inputs.recap && '--recap' || '' }}
+      - name: Signal de vie (Healthchecks)
+        if: always()
+        env:
+          HC: ${{ secrets.HC_PING_KEY }}
+        run: |
+          [ -z "$HC" ] && exit 0
+          SUFFIXE=""; [ "${{ job.status }}" = "success" ] || SUFFIXE="/fail"
+          curl -fsS -m 10 --retry 3 "https://hc-ping.com/$HC/releve-pharmacie$SUFFIXE?create=1" > /dev/null || true

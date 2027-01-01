@@ -149,8 +149,17 @@ def traiter_reponses(forms, form_id, rids):
             return lignes, demandes, mots
 
 
+def une_ligne(texte):
+    """Une option de formulaire ne peut pas contenir de retour à la ligne : on joint les lignes par « · »."""
+    lignes = [x.strip() for x in str(texte).splitlines() if x.strip()]
+    return re.sub(r" {2,}", " ", " · ".join(lignes)).strip()
+
+
 def synchroniser(forms, form_id, items, description):
     """items : [(titre, [options])], ou (titre, None) pour une question libre. Reconstruit si besoin."""
+    items = [(t, None if o is None else [x for x in dict.fromkeys(une_ligne(v) for v in o) if x])
+             for t, o in items]
+    items = [(t, o) for t, o in items if o is None or o]
     form = forms.forms().get(formId=form_id).execute()
     actuels = []
     for it in form.get("items", []):

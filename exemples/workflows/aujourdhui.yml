@@ -4,6 +4,9 @@ on:
   schedule:
     - cron: "37 5-20 * * *"   # toutes les heures de 6h37 à 21h37 (heure de Paris en hiver)
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Import planning auxiliaires"]
+    types: [completed]
 
 concurrency:
   group: aujourdhui
@@ -33,10 +36,20 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           NOTIFY_TO: ${{ secrets.NOTIFY_TO }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          PLANNING_TO: ${{ secrets.PLANNING_TO }}
+          METEO_LAT: ${{ vars.METEO_LAT }}
+          METEO_LON: ${{ vars.METEO_LON }}
           RECETTES_SHEET_ID: ${{ secrets.RECETTES_SHEET_ID }}
           MENUS_FORM_ID: ${{ secrets.MENUS_FORM_ID }}
           COURSES_DOC_ID: ${{ secrets.COURSES_DOC_ID }}
           SUIVI_FORM_ID: ${{ secrets.SUIVI_FORM_ID }}
-          METEO_LAT: ${{ vars.METEO_LAT }}
-          METEO_LON: ${{ vars.METEO_LON }}
         run: python aujourdhui.py
+      - name: Signal de vie (Healthchecks)
+        if: always()
+        env:
+          HC: ${{ secrets.HC_PING_KEY }}
+        run: |
+          [ -z "$HC" ] && exit 0
+          SUFFIXE=""; [ "${{ job.status }}" = "success" ] || SUFFIXE="/fail"
+          curl -fsS -m 10 --retry 3 "https://hc-ping.com/$HC/releve-page-du-jour$SUFFIXE?create=1" > /dev/null || true

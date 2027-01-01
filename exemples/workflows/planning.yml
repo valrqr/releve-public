@@ -27,8 +27,16 @@ jobs:
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          PLANNING_TO: ${{ secrets.PLANNING_TO }}
           GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
           CALENDAR_ID: ${{ secrets.CALENDAR_ID }}
           NOTIFY_TO: ${{ secrets.NOTIFY_TO }}
-          PLANNING_TO: ${{ secrets.PLANNING_TO }}
         run: python releve_planning.py
+      - name: Signal de vie (Healthchecks)
+        if: always()
+        env:
+          HC: ${{ secrets.HC_PING_KEY }}
+        run: |
+          [ -z "$HC" ] && exit 0
+          SUFFIXE=""; [ "${{ job.status }}" = "success" ] || SUFFIXE="/fail"
+          curl -fsS -m 10 --retry 3 "https://hc-ping.com/$HC/releve-planning$SUFFIXE?create=1" > /dev/null || true

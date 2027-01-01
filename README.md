@@ -23,6 +23,10 @@ les scripts toutes les heures. Côté maison, il suffit d'imprimer quelques QR c
 | **Pharmacie** (`pharmacie_alertes.py`) | Estime le stock de chaque médicament, prévient quand il faut passer à la pharmacie ou renouveler une ordonnance. Au retour de la pharmacie, un formulaire (QR code) met le stock à jour. | Les auxiliaires, la famille |
 | **Page « Aujourd'hui »** (`aujourdhui.py`) | Un Google Doc réécrit toutes les heures : passages du jour, tâches par moment de la journée, météo avec une alerte « linge dehors », rappel pharmacie, demandes ponctuelles. | Les auxiliaires, par QR code |
 | **Demandes** (dans `aujourdhui.py`) | Un formulaire d'une question, à dicter au micro du téléphone, pour ajouter une tâche qui ne revient pas toutes les semaines. Il fonctionne aussi avec un raccourci Siri. | La personne aidée, la famille |
+| **Drive** (`drive.py`) | Le mail de confirmation du drive, transféré par un filtre Gmail, devient une tâche « Récupérer les courses — créneau 10h00–10h30 » le jour du retrait. | Personne : c'est automatique |
+| **Sélection télé** (`tele.py`) | Chaque dimanche, un mail avec un film à la demande pour chaque soir, deux séries et le meilleur de la TNT en replay, selon les goûts de la personne. | La personne aidée |
+| **Notifications** (`notif.py`) | Une notification sur le téléphone (application ntfy, gratuite, sans compte) : alerte pharmacie, nouveau mot de la relève. Jamais de nom de médicament. | La personne aidée, la famille |
+| **Widget iPhone** (`exemples/widget-ios/`) | La page « Aujourd'hui » sur l'écran d'accueil et l'écran verrouillé, avec l'app gratuite Scriptable : passage en cours, journée en un trait, mot, menu, demandes. | La personne aidée |
 | **Menus et courses** (`menus.py`) | Trois idées de plat pour les six jours à venir, choisies dans une banque de recettes. Une liste de courses toujours à jour, triée par rayon, pour la commande en drive. Le menu du jour s'affiche sur la page « Aujourd'hui » avec sa recette. | La personne aidée choisit, les auxiliaires cuisinent |
 
 Chaque module fonctionne seul. Vous pouvez n'en installer qu'un.
@@ -35,8 +39,10 @@ Service d'aide ──PDF par mail──▶ Gmail ──▶ GitHub Actions ──
            Google Sheets (tâches, RDV, ◀──────┤──────▶ Google Doc « Aujourd'hui »  ◀── QR code (cuisine)
            médicaments, recettes)             │──────▶ Google Doc « Courses »      ◀── QR code (cuisine)
                                               │
-           Google Forms (pharmacie, ──────────┘
+           Google Forms (pharmacie, ──────────┤──────▶ ntfy (notifications), mail télé du dimanche
            demandes, menus)  ◀── QR codes, téléphone, Siri
+                                              │
+           Apps Script (horloge horaire) ─────┘            Widget iPhone (Scriptable) ◀── Doc « Aujourd'hui »
 ```
 
 Les scripts tournent sur GitHub Actions. Les fichiers de workflow sont rangés dans `exemples/workflows/`,
@@ -46,7 +52,17 @@ pour qu'ils ne se lancent pas sur ce dépôt modèle :
 |---|---|---|
 | `planning.yml` | toutes les heures | `releve_planning.py` |
 | `pharmacie.yml` | chaque matin | `pharmacie_alertes.py` |
-| `aujourdhui.yml` | toutes les heures de 6h à 21h | `aujourdhui.py`, qui appelle `menus.py` |
+| `aujourdhui.yml` | toutes les heures de 6h à 21h, et après chaque import du planning | `aujourdhui.py`, qui appelle `menus.py` et `drive.py` |
+| `tele.yml` | le dimanche matin | `tele.py` |
+
+**Le cron de GitHub n'est pas fiable.** Sur un compte gratuit, GitHub saute souvent les tâches planifiées
+(parfois des journées entières). `exemples/apps-script/horloge.gs` corrige ça : un petit script Google,
+déclenché toutes les heures, lance lui-même les workflows, et relance la page dès qu'un formulaire est envoyé.
+Les instructions sont en tête du fichier.
+
+Chaque workflow se termine par un **signal de vie** vers [Healthchecks.io](https://healthchecks.io) (gratuit) :
+si un workflow échoue, ou ne tourne plus du tout, vous recevez un mail. La page « Aujourd'hui » finit en échec
+dès qu'une de ses parties est en panne (demandes, menus, pharmacie…), même si le reste de la page est écrit.
 
 ## Installation
 
@@ -110,6 +126,9 @@ Ils n'affichent jamais le nom d'un médicament.
 | `DEMANDES_FORM_ID`, `DEMANDES_SHEET_ID` | formulaire et Sheet des demandes | Demandes |
 | `RECETTES_SHEET_ID`, `MENUS_FORM_ID`, `COURSES_DOC_ID` | Sheet recettes, formulaire menus, Doc courses | Menus |
 | `SUIVI_FORM_ID` | formulaire vide « Relève — Tâches faites » | Tâches cochées |
+| `ECRAN_TO`, `TMDB_API_KEY` | l'adresse qui reçoit la sélection, une [clé API TMDB](https://www.themoviedb.org/settings/api) (gratuite) | Télé |
+| `NTFY_TOPIC` | facultatif : un nom de canal long et impossible à deviner (c'est lui qui protège les notifications) | Notifications |
+| `HC_PING_KEY` | facultatif : la clé de ping du projet Healthchecks | tous |
 
 3. Dans l'onglet **Variables** (même page), ajoutez `METEO_LAT` et `METEO_LON`, les coordonnées du domicile
    (clic droit sur Google Maps). Sans elles, la météo est celle de Paris.
@@ -121,7 +140,8 @@ Ils n'affichent jamais le nom d'un médicament.
    Pour un Doc : `https://docs.google.com/document/d/<ID>/mobilebasic` (lecture confortable sur téléphone).
 
 Pour tester sans rien écrire : `python3 aujourdhui.py --dry-run`, `python3 menus.py --dry-run --date 2027-01-15`,
-`python3 pharmacie_alertes.py --dry-run`, `python3 releve_planning.py --pdf planning.pdf --dry-run`.
+`python3 pharmacie_alertes.py --dry-run`, `python3 releve_planning.py --pdf planning.pdf --dry-run`,
+`python3 tele.py --dry`.
 
 ## Les modules en détail
 
@@ -157,7 +177,10 @@ Colonnes A à J à remplir (voir le modèle), puis ces formules en ligne 6, à r
 | M | Rupture prévue | `=IF(L6="";"";TODAY()+L6)` |
 | N | Fin d'ordonnance | `=IF(OR(H6="";I6="");"";EDATE(H6;I6))` |
 | O | Jours avant fin | `=IF(N6="";"";N6-TODAY())` |
-| P | Statut | `=IF(B6="";"";LET(p;AND(L6<>"";L6<=$B$3);o;AND(O6<>"";O6<=$D$3);IF(AND(p;o);"Pharmacie + Ordonnance";IF(p;"Pharmacie";IF(o;"Ordonnance";"OK")))))` |
+| P | Statut | `=IF(B6="";"";LET(s;TRIM(IF(AND(L6<>"";L6<=$B$3);"Pharmacie";"")&" "&IF(AND(L6<>"";N6<>"";L6<=$B$3+$D$3;N6<=M6);"Ordonnance";""));IF(s="";"OK";s)))` |
+
+L'alerte « Ordonnance » ne part que si elle sert à quelque chose : le stock s'épuise dans les B3 + D3 jours
+**et** l'ordonnance se termine avant la rupture. Un médicament bien fourni n'est pas signalé.
 | Q | Dernière alerte | laissée vide, remplie par le script |
 
 Chaque matin, le script lit les retours de pharmacie (nombre de boîtes rapportées, nouvelle ordonnance),
@@ -174,6 +197,7 @@ Le Doc est réécrit toutes les heures de 6h à 21h. Il contient :
 - un rappel « pharmacie à prévoir » sans nom de médicament ;
 - les demandes du jour, les rappels menus et courses ;
 - les passages (agenda et RDV hebdomadaires) et le menu du jour ;
+- à partir de 17h, les passages du lendemain, pour que l'aide du soir sache qui vient le matin ;
 - les tâches, rangées en Matin, Soir, Dans la journée et Au besoin.
 
 Règles lues dans la Sheet des tâches (colonnes Tâche, Récurrence, Jour fixe, Période, Note) :
@@ -248,6 +272,45 @@ La banque fournie compte 30 classiques français. Ajoutez vos plats de famille, 
 (colonne « Portions »), et décochez « Actif » pour retirer un plat sans l'effacer.
 La colonne « Textures possibles » sert à noter les plats qui se mixent, si la déglutition devient difficile.
 Demandez conseil à l'équipe soignante.
+
+### Drive
+
+Dans le Gmail qui reçoit les confirmations du drive, un filtre les transfère vers l'adresse du planning
+(`PLANNING_TO`). À chaque passage de la page, `drive.py` lit seulement le numéro de commande, le jour et le créneau,
+et ajoute une demande « Récupérer les courses au Drive » pour ce jour-là. Une nouvelle confirmation de la même
+commande met le créneau à jour ; un mail d'annulation la retire. Le format lu est celui de Carrefour Drive :
+pour une autre enseigne, adaptez la recherche et l'expression `CRENEAU`.
+
+### Sélection télé
+
+Chaque dimanche, `tele.py` envoie un mail avec un film pour chaque soir de la semaine, pris sur les plateformes
+à la demande (Netflix, Prime Video, Canal+ : modifiables en tête du script), deux séries à commencer, et les trois
+meilleurs programmes de la TNT de la semaine, à revoir en replay. Les données viennent de TMDB (films, séries,
+plateformes, âge conseillé) et du guide TV public [xmltvfr.fr](https://xmltvfr.fr).
+
+Les goûts sont dans `gouts_ecran.json` : une note par genre, quelques préférences (violence, durée…), et des
+**favoris** qui servent de point de départ (« Dans la veine de … »). Le fichier fourni est un exemple : remplacez-le.
+Les genres violents, l'horreur et les films interdits aux moins de 16 ans sont écartés. Les titres déjà proposés
+sont gardés dans `ecran_historique.json`, que le workflow enregistre dans le dépôt. Pour ce fichier, ajoutez
+`!ecran_historique.json` au `.gitignore` de votre copie privée.
+
+Lancez d'abord le workflow en mode `test` : le mail part seulement à `NOTIFY_TO`.
+
+### Notifications
+
+Installez l'application **ntfy** (iPhone, Android) sur le téléphone, puis abonnez-vous au canal choisi dans
+`NTFY_TOPIC`. Relève envoie une notification quand une alerte pharmacie part, et quand un nouveau mot de la relève
+arrive sur la page (toucher la notification ouvre la page). Les notifications passent par le serveur public
+ntfy.sh : elles ne contiennent jamais de nom de médicament ni de détail de santé. Le nom du canal sert de mot
+de passe : choisissez-le long et aléatoire.
+
+### Widget iPhone
+
+`exemples/widget-ios/Releve.js` est un script pour l'app gratuite **Scriptable**. Remplacez `ID_DU_DOC_AUJOURDHUI`
+par l'identifiant du Doc, copiez le script dans Scriptable, lancez-le une fois, puis ajoutez un widget Scriptable
+sur l'écran d'accueil (petit, moyen ou grand) ou l'écran verrouillé et choisissez ce script. Il affiche le passage
+en cours ou le prochain, la journée de 8h à 21h en un trait, le mot de la relève, les passages de demain le soir,
+le menu et les demandes. Sans réseau, il garde la dernière page lue. Le Doc doit être partagé par lien (Lecteur).
 
 ## Données et vie privée
 

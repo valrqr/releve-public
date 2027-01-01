@@ -1,0 +1,50 @@
+name: Sélection télé
+
+on:
+  schedule:
+    - cron: "13 9 * * 0"    # chaque dimanche vers 10h13 (heure de Paris en hiver)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test = mail envoyé à NOTIFY_TO seulement ; dry = seulement le journal"
+        type: choice
+        options: [test, dry, envoi]
+        default: test
+
+permissions:
+  contents: write   # pour garder la liste des titres déjà proposés
+
+jobs:
+  tele:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sélection
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ECRAN_TO: ${{ secrets.ECRAN_TO }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          NOTIFY_TO: ${{ secrets.NOTIFY_TO }}
+        run: |
+          MODE="${{ inputs.mode || 'envoi' }}"
+          if [ "$MODE" = "envoi" ]; then python tele.py; else python tele.py --$MODE; fi
+      - name: Garder l'historique
+        if: ${{ (inputs.mode || 'envoi') == 'envoi' }}
+        run: |
+          git config user.name "releve-bot"
+          git config user.email "releve-bot@users.noreply.github.com"
+          git add ecran_historique.json 2>/dev/null || exit 0
+          git diff --cached --quiet || (git commit -m "Télé : titres proposés cette semaine" && git push)
+      - name: Signal de vie (Healthchecks)
+        if: always()
+        env:
+          HC: ${{ secrets.HC_PING_KEY }}
+        run: |
+          [ -z "$HC" ] && exit 0
+          SUFFIXE=""; [ "${{ job.status }}" = "success" ] || SUFFIXE="/fail"
+          curl -fsS -m 10 --retry 3 "https://hc-ping.com/$HC/releve-tele$SUFFIXE?create=1" > /dev/null || true

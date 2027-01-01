@@ -17,6 +17,7 @@ Variables d'environnement (secrets GitHub) :
   DEMANDES_SHEET_ID identifiant de la Sheet « Relève — Demandes »
   GMAIL_USER, GMAIL_APP_PASSWORD, NOTIFY_TO   pour la copie des demandes par mail
   METEO_LAT, METEO_LON   facultatif : coordonnées du domicile pour la météo
+  NTFY_TOPIC        facultatif : notification « nouveau mot de la relève » (voir notif.py)
   RECETTES_SHEET_ID, MENUS_FORM_ID, COURSES_DOC_ID   module Menus (voir menus.py)
   SUIVI_FORM_ID     formulaire « Relève — Tâches faites » (voir suivi.py)
 
@@ -210,8 +211,13 @@ def traiter_demandes(forms, sheets, form_id, sheet_id, ids):
         recue = datetime.fromisoformat(r["lastSubmittedTime"].replace("Z", "+00:00")).astimezone(TZ)
         quand = rep.get(Q_QUAND) or "Aujourd'hui"
         du, au = fenetre(quand, recue.date(), recue.hour)
-        nouvelles.append([recue.strftime("%d/%m/%Y %H:%M"), r["responseId"], texte[0].upper() + texte[1:],
-                          quand, du.strftime("%d/%m/%Y"), au.strftime("%d/%m/%Y"), False])
+        # Une liste sur plusieurs lignes devient plusieurs demandes, une case chacune.
+        # La première garde l'identifiant de la réponse (c'est lui qui évite de la traiter deux fois).
+        morceaux = [re.sub(r"^[-•*·–\s]+", "", x).strip() for x in texte.splitlines()]
+        morceaux = [m for m in morceaux if m] or [texte]
+        for k, m in enumerate(morceaux):
+            nouvelles.append([recue.strftime("%d/%m/%Y %H:%M"), r["responseId"] + ("" if k == 0 else f"-{k + 1}"),
+                              m[0].upper() + m[1:], quand, du.strftime("%d/%m/%Y"), au.strftime("%d/%m/%Y"), False])
     if nouvelles:
         sheets.spreadsheets().values().append(
             spreadsheetId=sheet_id, range="'Demandes'!A1", valueInputOption="USER_ENTERED",
@@ -288,6 +294,8 @@ def masquer_demandes(sheets, sheet_id, j, textes):
     for n, aff, brut in demandes_du_jour(sheets, sheet_id, j, lignes=True,
                                          actifs=frozenset({j - timedelta(days=k) for k in range(8)})) + \
             mots_de_la_releve(sheets, sheet_id, j, lignes=True):
+        from suivi import une_ligne
+        aff, brut = une_ligne(aff), une_ligne(brut)
         if aff in textes or brut in textes or any(t.startswith(brut + " (") for t in textes):
             data.append({"range": f"'Demandes'!G{n}", "values": [[True]]})
     if data:
@@ -362,7 +370,7 @@ def meteo(j):
 
 # ---------------------------------------------------------------- page
 def contenu(j, maintenant, pas, taches, pluie_info, pharma, demandes=(), menu=((), ()),
-            faits=frozenset(), rattraper=(), lien_suivi="", mots=()):
+            faits=frozenset(), rattraper=(), lien_suivi="", mots=(), demain=None):
     """Liste de (style, texte[, lien]). Styles : TITLE, SUB, BANNER, HEADING_2, ITEM, DONE, NORMAL, LINK."""
     b = [("TITLE", f"Aujourd'hui, {JOURS[j.weekday()]} {j.day} {MOIS[j.month - 1]}"),
          ("SUB", f"Mis à jour à {maintenant:%Hh%M}")]
@@ -391,6 +399,9 @@ def contenu(j, maintenant, pas, taches, pluie_info, pharma, demandes=(), menu=((
         b += [("ITEM", f"{t} (prévue {JOURS[d.weekday()]})") for d, t in rattraper]
     b.append(("HEADING_2", "Passages"))
     b += [("PASSAGE", p) for p in pas] or [("NORMAL", "Aucun passage prévu dans l'agenda.")]
+    if demain is not None:
+        b.append(("HEADING_2", "Passages de demain"))
+        b += [("PASSAGE", p) for p in demain] or [("NORMAL", "Aucun passage prévu demain dans l'agenda.")]
     b += list(section_menu)
     for m in MOMENTS:
         if taches.get(m):
@@ -445,6 +456,15 @@ def ecrire_doc(docs, doc_id, blocs):
     docs.documents().batchUpdate(documentId=doc_id, body={"requests": req}).execute()
 
 
+PANNES = []
+
+
+def panne(message, err):
+    """Une partie de la page a échoué : on continue, mais le workflow finira en échec (alerte Healthchecks)."""
+    print(message, err)
+    PANNES.append(f"{message} {err}")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--dry-run", action="store_true")
@@ -455,6 +475,13 @@ def main():
 
     sheets, cal, docs, forms = services()
     demandes = []
+    if os.environ.get("DEMANDES_SHEET_ID") and os.environ.get("GMAIL_APP_PASSWORD"):
+        try:                                   # créneau du Drive, lu dans le mail de confirmation transféré
+            import drive
+            for l in drive.executer(sheets, os.environ["DEMANDES_SHEET_ID"], dry=a.dry_run):
+                print(l)
+        except Exception as err:
+            panne("Mails du Drive illisibles :", err)
     if os.environ.get("DEMANDES_FORM_ID") and os.environ.get("DEMANDES_SHEET_ID"):
         try:
             _, ids = preparer_formulaire(forms, os.environ["DEMANDES_FORM_ID"])
@@ -466,7 +493,7 @@ def main():
                     envoyer_copie(nouvelles)
             demandes = demandes_du_jour(sheets, os.environ["DEMANDES_SHEET_ID"], j)
         except Exception as err:
-            print("Demandes indisponibles :", err)
+            panne("Demandes indisponibles :", err)
     lignes = sheets.spreadsheets().values().get(spreadsheetId=os.environ["TACHES_SHEET_ID"],
                                                 range="A:E").execute().get("values", [])
     taches, incomprises = taches_du_jour(lignes, j)
@@ -481,6 +508,13 @@ def main():
             nouvelles, dem_faites, nouveaux_mots = suivi.traiter_reponses(forms, fid, rids)
             if nouvelles and not a.dry_run:
                 ajouter_mots(sheets, dsid, nouveaux_mots)
+                if nouveaux_mots:
+                    from notif import notifier
+                    doc = os.environ.get("AUJOURDHUI_DOC_ID")
+                    n = len(nouveaux_mots)
+                    notifier("Relève", "Un nouveau mot de la relève sur la page du jour." if n == 1
+                             else f"{n} nouveaux mots de la relève sur la page du jour.",
+                             tags=["memo"], lien=f"https://docs.google.com/document/d/{doc}/view" if doc else None)
                 sheets.spreadsheets().values().append(
                     spreadsheetId=dsid, range=f"'{suivi.ONGLET}'!A1", valueInputOption="USER_ENTERED",
                     insertDataOption="INSERT_ROWS", body={"values": nouvelles}).execute()
@@ -506,13 +540,13 @@ def main():
                 suivi.synchroniser(forms, fid, items, desc)
             lien_suivi = f"https://docs.google.com/forms/d/{fid}/viewform"
         except Exception as err:
-            print("Suivi des tâches indisponible :", err)
+            panne("Suivi des tâches indisponible :", err)
     pas = passages(cal, os.environ["CALENDAR_ID"], j)
     if os.environ.get("RDV_SHEET_ID"):
         try:
             pas += rdv_hebdo(sheets, os.environ["RDV_SHEET_ID"], j)
         except Exception as err:
-            print("Sheet RDV illisible :", err)
+            panne("Sheet RDV illisible :", err)
     try:
         pluie_info = meteo(j)
     except Exception as err:
@@ -521,7 +555,7 @@ def main():
     try:
         pharma = pharmacie_a_prevoir(sheets, os.environ["PHARMA_SHEET_ID"]) if os.environ.get("PHARMA_SHEET_ID") else False
     except Exception as err:
-        print("Sheet pharmacie illisible :", err)
+        panne("Sheet pharmacie illisible :", err)
         pharma = False
 
     menu = ((), ())
@@ -530,15 +564,30 @@ def main():
             import menus
             menu = menus.executer(sheets, cal, docs, forms, j, maintenant, ecrire_doc, dry=a.dry_run)
         except Exception as err:
-            print("Module Menus indisponible :", err)
+            panne("Module Menus indisponible :", err)
 
-    blocs = contenu(j, maintenant, pas, taches, pluie_info, pharma, demandes, menu, faits, rattraper, lien_suivi, mots)
+    demain = None
+    if maintenant.hour >= 17:
+        try:
+            lendemain = j + timedelta(days=1)
+            demain = passages(cal, os.environ["CALENDAR_ID"], lendemain)
+            if os.environ.get("RDV_SHEET_ID"):
+                demain += rdv_hebdo(sheets, os.environ["RDV_SHEET_ID"], lendemain)
+        except Exception as err:
+            panne("Passages de demain indisponibles :", err)
+
+    blocs = contenu(j, maintenant, pas, taches, pluie_info, pharma, demandes, menu, faits, rattraper, lien_suivi, mots,
+                    demain)
     for s, t, *_ in blocs:
         print(f"[{s}] {t}")
     if incomprises:
         print("Règles non comprises (tâches ignorées) :", ", ".join(incomprises))
     if not a.dry_run:
         ecrire_doc(docs, os.environ["AUJOURDHUI_DOC_ID"], blocs)
+    if PANNES:
+        # La page est quand même écrite ; l'échec sert seulement à déclencher l'alerte.
+        print(f"\n{len(PANNES)} partie(s) en panne :", *PANNES, sep="\n - ")
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

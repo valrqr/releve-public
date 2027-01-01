@@ -49,7 +49,7 @@ MOIS = {"janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4, "mai":
         "juillet": 7, "août": 8, "aout": 8, "septembre": 9, "octobre": 10, "novembre": 11,
         "décembre": 12, "decembre": 12}
 TIME_RE = re.compile(r"(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2}|\d{2}:?|\d)?")
-DAY_RE = re.compile(r"^S\d{2}\s+[LMJVSD]\.\s+(\d{2})")
+DAY_RE = re.compile(r"^S\d{1,2}\s+[LMJVSD]\.\s+(\d{2})")
 
 
 # ---------------------------------------------------------------- PDF -> créneaux

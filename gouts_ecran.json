@@ -1,0 +1,51 @@
+{
+ "pour": "la personne aidée",
+ "source": "exemple : remplacez par les réponses du questionnaire",
+ "genres": {
+  "F4": "J'aime bien",
+  "F5": "J'aime bien",
+  "S9": "J'aime bien",
+  "S10": "J'aime bien",
+  "F2": "J'aime bien",
+  "F3": "J'aime bien",
+  "F6": "J'aime bien",
+  "F7": "J'aime bien",
+  "F8": "J'aime bien",
+  "F10": "J'aime bien",
+  "F11": "J'aime bien",
+  "F12": "J'aime bien",
+  "F14": "J'aime bien",
+  "S2": "J'aime bien",
+  "S3": "J'aime bien",
+  "S5": "J'aime bien",
+  "S6": "J'aime bien",
+  "S8": "J'aime bien",
+  "F1": "J'aime bien",
+  "F9": "J'aime bien",
+  "F13": "J'aime bien",
+  "F15": "J'aime bien",
+  "S1": "J'aime bien",
+  "S4": "J'aime bien",
+  "F16": "J'aime bien",
+  "S7": "J'aime bien"
+ },
+ "preferences": {
+  "ambiance": "Prenant, avec du suspense",
+  "violence": "Je l'évite",
+  "duree_max": "Peu importe",
+  "vo": "Les sous-titres, ça va",
+  "epoque": "Les deux",
+  "revoir": "Avec plaisir"
+ },
+ "favoris": [
+  {
+   "titre": "Le Fabuleux Destin d'Amélie Poulain",
+   "type": "film",
+   "annee": 2001
+  },
+  {
+   "titre": "Downton Abbey",
+   "type": "serie"
+  }
+ ]
+}
