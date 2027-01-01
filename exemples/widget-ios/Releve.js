@@ -35,8 +35,9 @@ function parse(raw) {
   });
   const lirePassage = ({ t: s }) => {
     const r = s.match(/(\d{1,2})h(\d{2})\s*[–-]\s*(\d{1,2})h(\d{2})/), one = s.match(/(\d{1,2})h(\d{2})/);
-    const parts = s.replace(/^[\d h–-]+·\s*/, "").split(/\s*[—·]\s*/);
-    return { a: r ? toMin(r[1], r[2]) : one ? toMin(one[1], one[2]) : null, b: r ? toMin(r[3], r[4]) : null,
+    const annule = /annul/i.test(s);   // « annulée », « annuler »… dans le libellé de l'agenda
+    const parts = s.replace(/\s*\(?annul[^\s)]*\)?/gi, "").replace(/^[\d h–-]+·\s*/, "").split(/\s*[—·]\s*/);
+    return { annule, a: r ? toMin(r[1], r[2]) : one ? toMin(one[1], one[2]) : null, b: r ? toMin(r[3], r[4]) : null,
       who: parts.length > 1 ? parts[parts.length - 1] : parts[0], what: parts.length > 1 ? parts[0] : "" };
   };
   const passages = (out.sec["Passages"] || []).map(lirePassage);
@@ -70,9 +71,10 @@ function vue(p) {
   const d = new Date(), min = d.getHours() * 60 + d.getMinutes();
   if (!p) return { p, min, frais: false };
   const frais = p.day === d.getDate() && p.month === d.getMonth() + 1;
-  const timed = p.passages.filter(x => x.a != null).sort((x, y) => x.a - y.a);
+  const timed = p.passages.filter(x => x.a != null && !x.annule).sort((x, y) => x.a - y.a);
+  const annules = p.passages.filter(x => x.a != null && x.annule);
   const it = frais ? timed.find(x => (x.b ?? x.a + 30) > min) : null;
-  return { p, min, frais, timed, it, enCours: !!(it && it.a <= min) };
+  return { p, min, frais, timed, annules, it, enCours: !!(it && it.a <= min) };
 }
 
 // ---------- Dessin ----------
@@ -101,7 +103,7 @@ function ligneJournee(v, largeur) {
 }
 
 const ligneDemain = s => ({ k: "Demain", a: (s.a != null ? hm(s.a) + " " : "") + s.who,
-  b: (s.what ? s.what + " · " : "") + (s.b ? "jusqu'à " + hm(s.b) : "") || null, demain: true });
+  b: s.annule ? "Annulé" : (s.what ? s.what + " · " : "") + (s.b ? "jusqu'à " + hm(s.b) : "") || null, demain: true, annule: s.annule });
 
 function lignes(v, avecHero) {
   if (!v.p || !v.frais) return [];
@@ -109,6 +111,7 @@ function lignes(v, avecHero) {
   if (v.it && !avecHero) r.push({ k: hm(v.it.a), a: v.it.who, b: (v.enCours ? "En ce moment" : "Prochain passage") + (v.it.b ? " · jusqu'à " + hm(v.it.b) : ""), fort: true });
   for (const m of v.p.mot) r.push({ k: "Mot", a: m, fort: true });
   for (const s of v.timed) if (s !== v.it && !passe(s)) r.push({ k: hm(s.a), a: s.who, b: (s.what ? s.what + " · " : "") + (s.b ? "jusqu'à " + hm(s.b) : "") });
+  for (const s of v.annules) if ((s.b ?? s.a + 30) > v.min) r.push({ k: hm(s.a), a: s.who, b: "Annulé", annule: true });
   for (const s of v.p.passages.filter(x => x.a == null)) r.push({ k: "RDV", a: s.who });
   for (const s of v.p.demain) r.push(ligneDemain(s));
   if (v.p.menu.midi) r.push({ k: "Midi", a: v.p.menu.midi });
@@ -122,14 +125,14 @@ function ajouterLigne(w, x) {
   const row = w.addStack(); row.layoutHorizontally(); row.topAlignContent(); row.spacing = 10;
   const k = row.addStack(); k.size = new Size(52, 0); texte(k, x.k, 13, true, x.fort ? ACCENT : GRIS);
   const col = row.addStack(); col.layoutVertically(); col.spacing = 2;
-  texte(col, x.a, 14, true, ENCRE, x.b ? 1 : 2);
+  texte(col, x.a, 14, true, x.annule ? GRIS : ENCRE, x.b ? 1 : 2);
   if (x.b) texte(col, x.b, 12, false, GRIS);
   row.addSpacer();
 }
 
 function hero(w, v, taille) {
   const [label, valeur] = !v.p ? ["Page du jour", "Pas de réseau"] : !v.frais ? ["Page du jour", "Pas encore à jour"]
-    : !v.it ? (v.p.demain.length && v.p.demain[0].a != null ? ["Demain", hm(v.p.demain[0].a) + " " + v.p.demain[0].who] : ["Passages du jour", "Tous passés"])
+    : !v.it ? ((d => d ? ["Demain", hm(d.a) + " " + d.who] : ["Passages du jour", "Tous passés"])(v.p.demain.find(x => x.a != null && !x.annule)))
     : [v.enCours ? "En ce moment" : "Prochain passage", hm(v.it.a) + " " + v.it.who];
   texte(w, label, 13, false, GRIS);
   texte(w, valeur, taille, true, ENCRE);
@@ -137,7 +140,7 @@ function hero(w, v, taille) {
 
 function construire(p, famille) {
   const v = vue(p), w = new ListWidget();
-  const d1 = v.frais && !v.it && v.p.demain.find(x => x.a != null);
+  const d1 = v.frais && !v.it && v.p.demain.find(x => x.a != null && !x.annule);
   w.url = PAGE;
   w.refreshAfterDate = new Date(Date.now() + 30 * 60000);
 
@@ -161,7 +164,7 @@ function construire(p, famille) {
   w.setPadding(14, 16, 14, 16);
   if (famille === "small") {
     texte(w, "Relève", 14, true, ACCENT); w.addSpacer(6);
-    const rs = lignes(v, false), x = (!v.it && rs.find(y => y.demain)) || rs[0];
+    const rs = lignes(v, false), x = (!v.it && rs.find(y => y.demain && !y.annule)) || rs[0];
     if (!x) { hero(w, v, 17); w.addSpacer(); return w; }
     texte(w, x.k, 20, true, ACCENT); texte(w, x.a, 15, true, ENCRE, 2);
     if (x.b) texte(w, x.b, 12, false, GRIS, 2);
