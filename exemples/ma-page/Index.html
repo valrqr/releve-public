@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  :root { --fond:#EEF3FF; --encre:#111E3B; --gris:#4A5573; --bleu:#1B3D9C; --carte:#FFFFFF; --ok:#1E6B34; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--fond); color:var(--encre);
+         font:22px/1.3 -apple-system, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:20px 18px 40px; }
+  h1 { font-size:32px; margin:6px 0 6px; }
+  p.aide { color:var(--gris); margin:0 0 18px; font-size:20px; }
+  .pile { display:flex; flex-direction:column; gap:16px; }
+  .grille { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  button { font:inherit; color:inherit; border:0; border-radius:22px; cursor:pointer; width:100%;
+           min-height:88px; padding:18px 20px; text-align:left; background:var(--carte);
+           box-shadow:0 1px 0 rgba(17,30,59,.08); }
+  button:active { transform:scale(.98); }
+  button:disabled { opacity:.45; }
+  .grille button { min-height:120px; text-align:center; font-weight:600; }
+  .principal { background:var(--bleu); color:#fff; font-weight:700; font-size:26px; min-height:120px; }
+  .discret { background:transparent; border:2px solid rgba(17,30,59,.25); font-weight:600; }
+  .plat { font-weight:700; }
+  .sous { display:block; font-size:18px; color:var(--gris); font-weight:400; margin-top:4px; }
+  .principal .sous { color:#DCE6FF; }
+  .retour { min-height:64px; width:auto; padding:12px 22px; background:transparent; font-weight:600;
+            color:var(--bleu); margin:-8px 0 8px -12px; }
+  textarea { width:100%; min-height:180px; font:inherit; padding:18px; border-radius:22px;
+             border:2px solid rgba(17,30,59,.25); background:#fff; color:var(--encre); }
+  .fait { text-align:center; padding-top:40px; }
+  .fait .coche { font-size:88px; color:var(--ok); line-height:1; }
+  .erreur { color:#A4262C; font-weight:600; }
+  [hidden] { display:none !important; }
+  h2 { font-size:24px; margin:26px 0 10px; }
+  .carte { background:var(--carte); border-radius:22px; padding:6px 20px; }
+  .ligne { display:flex; gap:14px; align-items:baseline; padding:14px 0; border-bottom:1px solid rgba(17,30,59,.08); }
+  .ligne:last-child { border-bottom:0; }
+  .ligne .h { min-width:150px; white-space:nowrap; font-weight:700; color:var(--bleu); }
+  .ligne.annule { color:var(--gris); }
+  .ligne.annule .h { color:var(--gris); }
+  .ligne .case { width:30px; flex:none; font-size:24px; line-height:1; color:var(--gris); }
+  .ligne.faite { color:var(--gris); }
+  .ligne.faite span:last-child { text-decoration:line-through; }
+  .ligne.faite .case { color:var(--ok); text-decoration:none; }
+  .mot { background:#FFF4C7; border-radius:22px; padding:16px 20px; font-weight:600; margin-bottom:12px; }
+  .info { color:var(--gris); margin:0 0 8px; font-size:20px; }
+</style>
+</head>
+<body>
+<main id="app"><p class="aide">Chargement…</p></main>
+
+<script>
+const APP = document.getElementById('app');
+let D = { jours: [], demandes: [] };
+const QUAND = ["Aujourd'hui", "Demain", "Cette semaine"];
+
+// --- petits outils -------------------------------------------------------
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function ecran(html) { APP.innerHTML = html; window.scrollTo(0, 0); }
+function retour(vers) { return `<button class="retour" onclick="${vers}">‹ Retour</button>`; }
+function appeler(nom, ...args) {          // google.script.run en promesse (ou essai local)
+  return new Promise((ok, ko) => {
+    if (!window.google || !google.script) return setTimeout(() => ok(MOCK[nom](...args)), 300);
+    google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[nom](...args);
+  });
+}
+function bloquer() { APP.querySelectorAll('button').forEach(b => b.disabled = true); }
+function echec(err) {
+  APP.insertAdjacentHTML('beforeend', `<p class="erreur">Ça n'est pas parti. Vérifiez le réseau et réessayez.</p>`);
+  APP.querySelectorAll('button').forEach(b => b.disabled = false);
+  console.log(err);
+}
+function merci(texte, suite) {
+  ecran(`<div class="fait"><div class="coche">✓</div><h1>C'est noté</h1><p class="aide">${esc(texte)}</p></div>
+    <div class="pile">${suite || ''}<button class="discret" onclick="accueil()">Terminé</button></div>`);
+}
+
+// --- accueil -------------------------------------------------------------
+function accueil() {
+  ecran(`<h1>Bonjour</h1><p class="aide">Que voulez-vous faire ?</p>
+    <div class="pile">
+      <button class="principal" onclick="maJournee()">📋 Ma journée
+        <span class="sous">Qui vient, le menu, ce qu'il reste à faire</span></button>
+      <button class="principal" onclick="menus()">🍽️ Choisir les repas
+        <span class="sous">${D.jours.length ? D.jours.length + ' jours à voir' : ''}</span></button>
+      <button class="principal" onclick="demandes()">✋ Demander quelque chose</button>
+    </div>`);
+}
+
+// --- ma journée (lecture seule) -------------------------------------------
+function maJournee() {
+  ecran(retour('accueil()') + `<h1>Ma journée</h1><p class="aide">Chargement…</p>`);
+  appeler('journee').then(afficherJournee,
+    () => ecran(retour('accueil()') + `<h1>Ma journée</h1><p class="erreur">La page du jour ne répond pas. Réessayez dans un moment.</p>`));
+}
+function afficherJournee(J) {
+  const passage = p => `<div class="ligne${p.annule ? ' annule' : ''}"><span class="h">${esc(p.heure)}</span>
+      <span>${esc(p.qui)}${p.annule ? '<br><small>annulé</small>' : ''}</span></div>`;
+  const tache = x => `<div class="ligne${x.fait ? ' faite' : ''}"><span class="case">${x.fait ? '✓' : '○'}</span><span>${esc(x.t)}</span></div>`;
+  const bloc = (titre, html) => html ? `<h2>${titre}</h2><div class="carte">${html}</div>` : '';
+  let h = retour('accueil()') + `<h1>${esc(J.titre.charAt(0).toUpperCase() + J.titre.slice(1))}</h1>
+    <p class="aide">${J.majA ? 'Mise à jour à ' + esc(J.majA) : ''}</p>`;
+  h += J.mots.map(m => `<div class="mot">📝 ${esc(m)}</div>`).join('');
+  h += J.infos.map(i => `<p class="info">${esc(i)}</p>`).join('');
+  h += bloc('Qui vient', J.passages.map(passage).join('') || '<div class="ligne">Personne de prévu</div>');
+  h += bloc('Au menu', J.menu.map(m => `<div class="ligne">${esc(m)}</div>`).join(''));
+  h += bloc('À faire aujourd\'hui', J.demandes.map(tache).join(''));
+  for (const s of J.taches) h += bloc(esc(s.nom), s.lignes.map(tache).join(''));
+  h += bloc('Demain', J.demain.map(passage).join(''));
+  h += `<div class="pile" style="margin-top:24px"><button class="discret" onclick="maJournee()">Actualiser</button>
+    <button class="discret" onclick="accueil()">Retour à l'accueil</button></div>`;
+  ecran(h);
+}
+
+// --- menus ---------------------------------------------------------------
+function menus() {
+  if (!D.jours.length) return ecran(retour('accueil()') + `<h1>Repas</h1><p class="aide">Rien à choisir pour l'instant.</p>`);
+  ecran(retour('accueil()') + `<h1>Quel jour ?</h1><div class="pile">` + D.jours.map((j, i) =>
+    `<button onclick="jour(${i})"><span class="plat">${esc(j.titre)}</span>
+       <span class="sous">${j.deja ? '✓ ' + esc(j.deja) : 'Pas encore choisi'}</span></button>`).join('') + `</div>`);
+}
+function jour(i) {
+  const j = D.jours[i];
+  const plats = j.choix.filter(c => c !== 'On verra le jour même');
+  ecran(retour('menus()') + `<h1>${esc(j.titre)}</h1>
+    <p class="aide">${j.deja ? 'Déjà choisi : ' + esc(j.deja) + '. Touchez un autre plat pour changer.' : 'Touchez le plat qui vous fait envie.'}
+    ${j.rapide ? '<br>Pas d\'aide à midi ce jour-là : plats rapides.' : ''}</p>
+    <div class="pile">` + plats.map((c, k) => `<button onclick="choisir(${i}, ${k})"${c === j.deja ? ' style="outline:4px solid var(--ok)"' : ''}><span class="plat">${c === j.deja ? '✓ ' : ''}${esc(c)}</span></button>`).join('') + `
+      <button class="discret" onclick="choisir(${i}, -1)">On verra le jour même</button>
+      <button class="discret" onclick="autreIdee(${i})">Une autre idée…</button>
+    </div>`);
+}
+function choisir(i, k, libre) {
+  const j = D.jours[i];
+  const plats = j.choix.filter(c => c !== 'On verra le jour même');
+  const valeur = libre || (k < 0 ? 'On verra le jour même' : plats[k]);
+  bloquer();
+  appeler('choisirMenu', j.id, valeur).then(() => {
+    if (k >= 0 || libre) j.deja = valeur;
+    const suivant = i + 1 < D.jours.length
+      ? `<button class="principal" onclick="jour(${i + 1})">Jour suivant<span class="sous">${esc(D.jours[i + 1].titre)}</span></button>` : '';
+    merci(`${valeur} — ${j.titre.toLowerCase()}`, suivant);
+  }, echec);
+}
+function autreIdee(i) {
+  saisie(`jour(${i})`, 'Une autre idée', 'Le nom du plat', 'Enregistrer', texte => choisir(i, 0, texte));
+}
+
+// --- demandes ------------------------------------------------------------
+function demandes() {
+  ecran(retour('accueil()') + `<h1>Que faut-il faire ?</h1>
+    <div class="grille">` + D.demandes.map((d, k) => `<button onclick="quand(D.demandes[${k}])">${esc(d)}</button>`).join('') + `</div>
+    <div class="pile" style="margin-top:16px"><button class="discret" onclick="autreDemande()">Autre chose…</button></div>`);
+}
+function autreDemande() {
+  saisie('demandes()', 'Autre chose', 'Écrivez ou dictez ici', 'Continuer', texte => quand(texte));
+}
+function quand(texte) {
+  window._demande = texte;
+  ecran(retour('demandes()') + `<h1>${esc(texte)}</h1><p class="aide">Pour quand ?</p>
+    <div class="pile">` + QUAND.map((q, k) =>
+      `<button class="${k ? '' : 'principal'}" onclick="envoyer(${k})">${q}</button>`).join('') + `</div>`);
+}
+function envoyer(k) {
+  bloquer();
+  appeler('envoyerDemande', window._demande, QUAND[k]).then(
+    () => merci(`${window._demande} — ${QUAND[k].toLowerCase()}. Ce sera sur la page du jour dans quelques minutes.`,
+      `<button class="principal" onclick="demandes()">Une autre demande</button>`), echec);
+}
+
+// --- saisie de texte (clavier ou dictée) ---------------------------------
+function saisie(retourVers, titre, invite, bouton, suite) {
+  ecran(retour(retourVers) + `<h1>${titre}</h1>
+    <p class="aide">Pour dicter : touchez le micro 🎤 en bas du clavier.</p>
+    <textarea id="t" placeholder="${invite}" autocapitalize="sentences"></textarea>
+    <div class="pile" style="margin-top:16px"><button class="principal" id="ok">${bouton}</button></div>`);
+  const t = document.getElementById('t');
+  t.focus();
+  document.getElementById('ok').onclick = () => { const v = t.value.trim(); if (v) suite(v); else t.focus(); };
+}
+
+// --- essai hors Google (aperçu local) -------------------------------------
+const MOCK = {
+  donnees: () => ({ demandes: ['Plus de pain', 'Faire une course', 'Changer les draps', "Appeler la famille", 'Arroser les plantes', 'Sortir les poubelles'],
+    jours: [{ id: 1, titre: 'Samedi 2 janvier', deja: 'Saucisses aux lentilles', choix: ['Saucisses aux lentilles', 'Hachis parmentier', 'Poulet rôti et haricots verts', 'On verra le jour même'] },
+            { id: 2, titre: 'Dimanche 3 janvier', deja: '', rapide: true, choix: ['Omelette aux champignons', 'Croque-monsieur et salade', 'Quiche lorraine', 'On verra le jour même'] }] }),
+  choisirMenu: () => true, envoyerDemande: () => true,
+  journee: () => ({ titre: 'samedi 2 janvier', majA: '08h53', mots: ['Le linge est à repasser'],
+    infos: ["⚪ Électricité : jour blanc aujourd'hui. Lessives plutôt après 22h."],
+    passages: [{ heure: '8h45 – 11h30', qui: 'Marie' }, { heure: '19h30 – 20h30', qui: 'Sophie', annule: true }],
+    demain: [{ heure: '8h45 – 11h30', qui: 'Marie' }], menu: [],
+    demandes: [{ t: 'Rendez-vous chez le coiffeur à 10h', fait: false }],
+    taches: [{ nom: 'Matin', lignes: [{ t: 'Ouvrir les volets', fait: true }, { t: 'Préparer le petit-déjeuner', fait: true }, { t: 'Coiffer', fait: false }] },
+             { nom: 'Soir', lignes: [{ t: 'Fermer les volets', fait: false }] }] }),
+};
+
+appeler('donnees').then(d => { D = d; accueil(); },
+  err => ecran(`<h1>Relève</h1><p class="erreur">La page ne répond pas. Réessayez dans un moment.</p>`));
+</script>
+</body>
+</html>

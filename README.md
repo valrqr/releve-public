@@ -26,6 +26,8 @@ les scripts toutes les heures. Côté maison, il suffit d'imprimer quelques QR c
 | **Drive** (`drive.py`) | Le mail de confirmation du drive, transféré par un filtre Gmail, devient une tâche « Récupérer les courses — créneau 10h00–10h30 » le jour du retrait. | Personne : c'est automatique |
 | **Sélection télé** (`tele.py`) | Chaque dimanche, un mail avec un film à la demande pour chaque soir, deux séries et le meilleur de la TNT en replay, selon les goûts de la personne. | La personne aidée |
 | **Notifications** (`notif.py`) | Une notification sur le téléphone (application ntfy, gratuite, sans compte) : alerte pharmacie, nouveau mot de la relève. Jamais de nom de médicament. | La personne aidée, la famille |
+| **Couleur Tempo** (`tempo.py`) | La couleur EDF du jour et de demain sur la page (bleu, blanc, rouge), un bandeau les jours rouges et une notification la veille. | Les auxiliaires, la personne aidée |
+| **Ma page** (`exemples/ma-page/`) | Une page à très gros boutons pour la personne aidée : voir sa journée, choisir les repas, faire une demande en deux touchers. Elle remplit les formulaires habituels. | La personne aidée |
 | **Widget iPhone** (`exemples/widget-ios/`) | La page « Aujourd'hui » sur l'écran d'accueil et l'écran verrouillé, avec l'app gratuite Scriptable : passage en cours, journée en un trait, mot, menu, demandes. | La personne aidée |
 | **Menus et courses** (`menus.py`) | Trois idées de plat pour les six jours à venir, choisies dans une banque de recettes. Une liste de courses toujours à jour, triée par rayon, pour la commande en drive. Le menu du jour s'affiche sur la page « Aujourd'hui » avec sa recette. | La personne aidée choisit, les auxiliaires cuisinent |
 
@@ -141,7 +143,7 @@ Ils n'affichent jamais le nom d'un médicament.
 
 Pour tester sans rien écrire : `python3 aujourdhui.py --dry-run`, `python3 menus.py --dry-run --date 2027-01-15`,
 `python3 pharmacie_alertes.py --dry-run`, `python3 releve_planning.py --pdf planning.pdf --dry-run`,
-`python3 tele.py --dry`.
+`python3 tele.py --dry`, `python3 tempo.py`.
 
 ## Les modules en détail
 
@@ -311,6 +313,31 @@ par l'identifiant du Doc, copiez le script dans Scriptable, lancez-le une fois, 
 sur l'écran d'accueil (petit, moyen ou grand) ou l'écran verrouillé et choisissez ce script. Il affiche le passage
 en cours ou le prochain, la journée de 8h à 21h en un trait, le mot de la relève, les passages de demain le soir,
 le menu et les demandes. Sans réseau, il garde la dernière page lue. Le Doc doit être partagé par lien (Lecteur).
+
+### Couleur Tempo
+
+Pour les foyers à l'option Tempo d'EDF. `tempo.py` lit la couleur du jour et de demain, sans compte ni clé,
+chez api-couleur-tempo.fr (relais de l'API RTE), avec calendrier-tempo.fr en secours. La couleur de demain
+est connue le matin (10h30 au plus tard). Sur la page : une ligne discrète les jours bleus et blancs, un bandeau
+les jours rouges (« lessive, lave-vaisselle, four après 22h si possible »), et la veille d'un jour rouge.
+Une notification part la veille d'un jour rouge, une seule fois (la date est notée dans un onglet masqué
+« État » de la Sheet Demandes). Aucun conseil sur le chauffage : c'est un choix à faire avec la famille.
+Si les deux sources sont en panne, la page s'écrit sans la couleur.
+
+### Ma page
+
+Les formulaires Google sont denses : petites cases serrées, défilement, clavier. Pour une personne qui a du mal
+à viser, taper ou faire défiler, `exemples/ma-page/` est une petite application Web Apps Script :
+- **Ma journée** : qui vient, le menu, les demandes et les tâches du jour, cochées ou non (lecture seule) ;
+- **Choisir les repas** : un jour, puis un plat parmi trois, d'un toucher ;
+- **Demander quelque chose** : six demandes toutes prêtes, puis « pour quand », soit deux touchers ;
+  « Autre chose… » ouvre un grand champ à dicter.
+
+Boutons de 88 px au moins, bien espacés, texte de 22 à 32 px : la page reste utilisable au doigt, au Contrôle
+vocal d'iOS ou en commande du regard. Elle remplit les formulaires Menus et « Ajouter une tâche » : les scripts
+Python n'ont rien à changer. Installation pas à pas dans `exemples/ma-page/INSTALLATION.md`. La première
+ouverture de « Ma journée » demande une autorisation (« se connecter à un service externe ») : exécuter
+une fois `journee` dans l'éditeur, puis publier une nouvelle version.
 
 ## Données et vie privée
 

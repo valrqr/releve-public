@@ -566,6 +566,13 @@ def main():
         except Exception as err:
             panne("Module Menus indisponible :", err)
 
+    try:                                       # couleur Tempo EDF : bandeau, et notification la veille d'un jour rouge
+        import tempo
+        menu = (tuple(tempo.executer(sheets, os.environ.get("DEMANDES_SHEET_ID"), j, maintenant,
+                                     dry=a.dry_run)) + tuple(menu[0]), menu[1])
+    except Exception as err:                   # source externe : une panne n'affecte pas le reste de la page
+        print("Couleur Tempo indisponible :", err)
+
     demain = None
     if maintenant.hour >= 17:
         try:
