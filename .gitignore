@@ -5,3 +5,4 @@ __pycache__/
 .env
 .DS_Store
 !gouts_ecran.json
+!docs/Releve-dossier.pdf

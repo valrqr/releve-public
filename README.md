@@ -15,6 +15,9 @@ les scripts toutes les heures. Côté maison, il suffit d'imprimer quelques QR c
 
 > Relève est un aide-mémoire. Il ne remplace ni l'ordonnance, ni le pilulier, ni l'avis des soignants.
 
+**Pas à l'aise avec GitHub ?** Le [dossier PDF](docs/Releve-dossier.pdf) présente Relève, contient un guide
+d'utilisation pour les auxiliaires, la personne aidée et la famille, et explique l'installation pas à pas.
+
 ## Les modules
 
 | Module | Ce qu'il fait | Qui s'en sert |
